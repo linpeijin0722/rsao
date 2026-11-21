@@ -149,7 +149,9 @@ export async function POST(request: NextRequest) {
       requestedTotal = body.totalPrice === undefined || body.totalPrice === null ? calculatedTotal : Number(body.totalPrice),
       total = Number.isInteger(requestedTotal) && requestedTotal >= 0 ? requestedTotal : calculatedTotal,
       expiresAt = new Date(now.getTime() + 24 * 60 * 60 * 1000).toISOString();
-    const { data: booking, error: bookingError } = await db.from("bookings").insert({ booking_no: manualNo, customer_id: customer.id, consultation_method_id: method.id, slot_start: slotStart, slot_end: slotEnd, subtotal, total_price: total, payment_method: "credit_card", payment_status: "pending", status: "pending_payment", expires_at: expiresAt }).select("id,booking_no").single();
+    const { data: createdBookings, error: bookingError } = await db.rpc("create_staff_manual_booking", {p_booking:{ booking_no: manualNo, customer_id: customer.id, consultation_method_id: method.id, slot_start: slotStart, slot_end: slotEnd, subtotal, total_price: total, payment_method: "credit_card", expires_at: expiresAt }});
+    const booking=Array.isArray(createdBookings)?createdBookings[0]:createdBookings;
+    if(bookingError&&["PGRST202","42883"].includes(bookingError.code||""))return NextResponse.json({error:"手動建單尚未更新：請先執行059文字名額資料庫更新；沒有建立訂單或發送訊息。"},{status:503});
     if (bookingError || !booking) return NextResponse.json({ error: bookingError?.message || "建立預約失敗" }, { status: 400 });
     try {
       for (const line of normalized) {

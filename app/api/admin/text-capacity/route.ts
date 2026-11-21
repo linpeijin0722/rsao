@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { isAdminSession } from "@/lib/admin-session";
 import { adminSupabase } from "@/lib/supabase";
+export const dynamic="force-dynamic";
 async function ok() {
   return isAdminSession((await cookies()).get("admin_session")?.value);
 }
@@ -29,11 +30,14 @@ export async function GET() {
     ]);
   const loadError = settingsError || weeklyError || overridesError || countError;
   if (loadError) return NextResponse.json({ error: loadError.message }, { status: 500 });
+  const {data:capacity,error:capacityError}=await db.rpc("text_capacity_status");
   return NextResponse.json({
+    capacity:capacityError?null:capacity,
+    capacityWarning:capacityError?"名額明細尚未就緒，請先完成059資料庫更新。":"",
     settings,
     weekly: weekly || [],
     overrides: overrides || [],
-    used: count || 0,
+    used: capacity?.used ?? count ?? 0,
   });
 }
 export async function POST(r: NextRequest) {

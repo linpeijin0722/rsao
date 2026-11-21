@@ -56,6 +56,8 @@ export default function Admin() {
       monthly_limit: "",
     }),
     [textUsed, setTextUsed] = useState(0),
+    [textCapacity,setTextCapacity]=useState<any>(null),
+    [textCapacityWarning,setTextCapacityWarning]=useState(""),
     [textOverrides, setTextOverrides] = useState<TextDateOverride[]>([]),
     [overrideDate, setOverrideDate] = useState(today()),
     [overrideCount, setOverrideCount] = useState<number | string>(0),
@@ -112,6 +114,7 @@ export default function Admin() {
         const y = await x.json();
         setTextCap(y.settings);
         setTextUsed(y.used);
+        setTextCapacity(y.capacity||null);setTextCapacityWarning(y.capacityWarning||"");
         setTextOverrides(y.overrides || []);
         setWeeklyRelease(
           y.weekly?.length
@@ -365,7 +368,9 @@ export default function Admin() {
       <div className="consultationSettingsGroup textConsultationGroup">
       <section className="adminCard textSettingsBlock">
         <h2>文字諮詢設定</h2>
-        <p>本月目前預約：{textUsed} 筆</p>
+        <p>本月佔用公開名額：{textUsed} 筆（新制後台手動建立不佔名額）</p>
+        {textCapacityWarning&&<p role="alert">{textCapacityWarning}</p>}
+        {textCapacity&&<div role="status"><p>已釋出：{textCapacity.unlimited?"不限":textCapacity.released} 位・剩餘：{textCapacity.unlimited?"不限":textCapacity.remaining} 位・{textCapacity.available?"可預約":textCapacity.reason==="disabled"?"已關閉預約":textCapacity.reason==="not_released"?"尚未到釋出時間／尚未安排名額":"目前額滿"}</p>{textCapacity.nextReleaseAt&&<p>下次釋出：{new Date(textCapacity.nextReleaseAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})}</p>}<p>每週規則依指定星期及每日釋出時間累計，不代表儲存後立即加開。個別日期設定會取代該日每週規則。</p></div>}
         <div className="ruleActions">
           <button
             className={!textCap.enabled ? "closeMode" : ""}

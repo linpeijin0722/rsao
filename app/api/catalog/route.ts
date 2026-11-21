@@ -10,7 +10,7 @@ export async function GET() {
       { data: methods, error: methodError },
       { data: items, error: itemError },
       { data: subItems, error: subError },
-      { data: textAvailable },
+      { data: textAvailable, error: textCapacityError },
     ] = await Promise.all([
       db
         .from("consultation_methods")
@@ -42,8 +42,9 @@ export async function GET() {
     return NextResponse.json({
       methods,
       items: merged,
-      textFull: textAvailable === false,
-    });
+      textFull: textCapacityError ? true : textAvailable === false,
+      textCapacityError: textCapacityError ? "文字名額暫時無法確認，請重新整理名額。" : "",
+    },{headers:{"Cache-Control":"no-store"}});
   } catch (error) {
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "無法讀取預約資料" },

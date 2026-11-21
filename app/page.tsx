@@ -103,6 +103,7 @@ export default function Page() {
     [publicCatalogLoading, setPublicCatalogLoading] = useState(false),
     [publicCatalogError, setPublicCatalogError] = useState(""),
     [textFull, setTextFull] = useState(false),
+    [textCapacityError,setTextCapacityError]=useState(""),
     [method, setMethod] = useState<Method | null>(null),
     [slots, setSlots] = useState<Slot[]>([]),
     [month, setMonth] = useState(""),
@@ -274,7 +275,7 @@ export default function Page() {
         if (!active) return;
         setMethods(Array.isArray(catalog.methods) ? catalog.methods : FIXED_METHODS);
         setItems(Array.isArray(catalog.items) ? catalog.items : []);
-        setTextFull(Boolean(catalog.textFull));
+        setTextFull(Boolean(catalog.textFull));setTextCapacityError(catalog.textCapacityError||"");
         setPublicCatalogError("");
       })
       .catch((catalogError) => {
@@ -285,6 +286,15 @@ export default function Page() {
       });
     return () => { active = false; };
   }, [publicBrowsing]);
+  useEffect(()=>{
+    if(screen!=="method")return;
+    let active=true,inflight=false;
+    const refresh=async()=>{if(inflight)return;inflight=true;try{const response=await fetch("/api/catalog",{cache:"no-store"}),catalog=await response.json();if(!response.ok)throw Error(catalog.error||"名額讀取失敗");if(active){setTextFull(Boolean(catalog.textFull));setTextCapacityError(catalog.textCapacityError||"");}}catch{if(active)setTextCapacityError("無法確認最新名額，請稍後重新整理。");}finally{inflight=false;}};
+    const visible=()=>{if(document.visibilityState==="visible")void refresh();};
+    void refresh();const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void refresh();},15000);
+    window.addEventListener("focus",visible);document.addEventListener("visibilitychange",visible);
+    return()=>{active=false;window.clearInterval(timer);window.removeEventListener("focus",visible);document.removeEventListener("visibilitychange",visible);};
+  },[screen]);
   const availableDates = useMemo(
       () =>
         new Set(
@@ -338,7 +348,7 @@ export default function Page() {
     setBusy(true);
     try {
       let selected=method;
-       if(!selected.id||!items.length){const catalogResponse=await fetch("/api/catalog"),catalog=await catalogResponse.json();if(!catalogResponse.ok)throw Error(catalog.error);setItems(catalog.items);setTextFull(Boolean(catalog.textFull));selected=catalog.methods.find((m:Method)=>m.code===method.code);if(!selected)throw Error("找不到諮詢方式");setMethod(selected);if(selected.code==="text"&&catalog.textFull){setAlertMessage("目前文字諮詢預約已額滿");return}}
+       if(selected.code==="text"||!selected.id||!items.length){const catalogResponse=await fetch("/api/catalog",{cache:"no-store"}),catalog=await catalogResponse.json();if(!catalogResponse.ok)throw Error(catalog.error);setItems(catalog.items);setTextFull(Boolean(catalog.textFull));setTextCapacityError(catalog.textCapacityError||"");selected=catalog.methods.find((m:Method)=>m.code===method.code);if(!selected)throw Error("找不到諮詢方式");setMethod(selected);if(selected.code==="text"&&catalog.textCapacityError)throw Error(catalog.textCapacityError);if(selected.code==="text"&&catalog.textFull){setAlertMessage("目前文字諮詢預約已額滿");return}}
       if(selected.code==="text"){setScreen("slots");return}
       const r = await fetch(`/api/slots?methodId=${selected.id}`),
         j = await r.json();
@@ -639,13 +649,13 @@ export default function Page() {
           {screen === "method" && (
             <>
               <div className="title">
-                <h2>選擇諮詢方式</h2>
+                <h2>選擇諮詢方式</h2><small>名額會定期更新；返回此畫面時也會重新核對。</small><button type="button" onClick={()=>window.dispatchEvent(new Event("focus"))}>重新整理名額</button>
               </div>
               <div className="methodCards big">
                 {methods.map((m) => (
                   <button
                     key={m.id}
-                    disabled={m.code === "text" && textFull}
+                    disabled={m.code === "text" && (textFull||Boolean(textCapacityError))}
                     className={method?.code === m.code ? "selected" : ""}
                     onClick={() => choose(m)}
                   >
@@ -658,9 +668,9 @@ export default function Page() {
                     ) : (
                       <>
                         <p className="methodWarning">
-                          {textFull
+                          {textCapacityError|| (textFull
                             ? "目前預約已額滿"
-                            : "不指定時間，請詳看下一頁說明"}
+                            : "不指定時間，請詳看下一頁說明")}
                         </p>
                         {!textFull && <small>約3–14個工作天內收到結果</small>}
                       </>
