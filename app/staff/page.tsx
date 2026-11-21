@@ -1,6 +1,7 @@
 "use client";
 import {revenueBookingEligible} from "@/lib/monthly-revenue";
 import MonthlyRevenue from "./MonthlyRevenue";
+import TextCapacityBadge from "./TextCapacityBadge";
 import SubmissionStatus from "./SubmissionStatus";
 import PendingWork, { ResultReturnStatus } from "./PendingWork";
 
@@ -927,7 +928,7 @@ export default function Staff() {
       {profileEditor&&<StaffProfileEditor value={profileEditor} profiles={uniquePeople(dataView)} change={setProfileEditor} close={()=>setProfileEditor(null)} save={saveProfileEditor}/>}
       {answerEditor&&<StaffAnswerEditorV2 value={answerEditor} profiles={answerEditor.availableProfiles||uniqueProfilesById(dataView)} change={setAnswerEditor} close={()=>setAnswerEditor(null)} save={saveAnswerEditor}/>}
       <section className="staffBookingSection textBookingSection">
-        <h2 className="staffSectionTitle">文字預約</h2>
+        <h2 className="staffSectionTitle">文字預約</h2><TextCapacityBadge/>
         <div className="textBookingTools">
           <div className="staffFilters staffPrimaryFilters">
             <label>

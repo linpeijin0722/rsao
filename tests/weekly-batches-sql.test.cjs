@@ -1,0 +1,56 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');let PGlite;try{({PGlite}=require(process.env.PGLITE_MODULE||'@electric-sql/pglite'))}catch{}
+async function setup(){const db=new PGlite();await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table consultation_methods(id uuid primary key,code text);create table booking_system_settings(id boolean primary key default true,bank_account_key text default 'cathay',updated_at timestamptz default now());
+ create table bookings(id uuid primary key default gen_random_uuid(),booking_no text unique not null,customer_id uuid,consultation_method_id uuid,slot_start timestamptz,slot_end timestamptz,subtotal integer,total_price integer,payment_method text,payment_status text default 'pending',status text default 'pending_payment',expires_at timestamptz default now()+interval '1 day',created_at timestamptz default now());
+ create table text_capacity_settings(id boolean primary key,enabled boolean,mode text,release_time time,monthly_limit integer,updated_at timestamptz default now());
+ create table text_weekly_release_rules(weekday integer primary key,enabled boolean,release_count integer,updated_at timestamptz default now());
+ create table text_capacity_date_overrides(release_date date primary key,release_count integer);
+ grant all on consultation_methods,booking_system_settings,bookings,text_capacity_settings,text_weekly_release_rules,text_capacity_date_overrides to service_role;
+ insert into consultation_methods values('00000000-0000-0000-0000-000000000001','text');insert into text_capacity_settings values(true,true,'monthly','15:00',9999,now());
+ insert into text_weekly_release_rules select d,d=2,4,now() from generate_series(1,7) d;`);
+ for(const file of ['058_bank_account_management.sql','059_text_capacity_and_staff_override.sql','060_independent_weekly_text_batches.sql'])await db.exec(fs.readFileSync('supabase/'+file,'utf8'));
+ return db;}
+const rows=async(db,sql,args=[])=>(await db.query(sql,args)).rows;
+const status=async(db,at)=>(await rows(db,'select text_capacity_status($1) as s',[at]))[0].s;
+test('real batch SQL: fresh four each Tuesday, no carryover, cross-month, no historical debt',{skip:!PGlite},async()=>{const db=await setup();
+ await db.exec("update text_capacity_runtime set checked_at='2026-11-23T00:00:00Z';insert into text_capacity_date_overrides values('2026-11-24',9999)");
+ assert.equal((await status(db,'2026-11-24T06:59:59Z')).available,false);
+ let s=await status(db,'2026-11-24T07:00:00Z');assert.equal(s.released,4);assert.equal(s.remaining,4);const first=s.batchId;
+ await db.exec('alter table bookings disable trigger enforce_text_capacity_trigger');
+ await rows(db,"insert into bookings(booking_no,consultation_method_id,payment_status,status,text_capacity_batch_id,expires_at) values('A','00000000-0000-0000-0000-000000000001','paid','confirmed',$1,'2027-01-01')",[first]);
+ await db.exec("insert into bookings(booking_no,consultation_method_id,payment_status,status,created_at) select 'OLD'||n,'00000000-0000-0000-0000-000000000001','paid','confirmed','2026-11-01' from generate_series(1,59) n;alter table bookings enable trigger enforce_text_capacity_trigger");
+ assert.equal((await status(db,'2026-11-24T08:00:00Z')).remaining,3);
+ await db.exec("update text_capacity_settings set release_time='16:00'");
+ const retimed=await status(db,'2026-11-24T08:01:00Z');assert.equal(retimed.remaining,3);assert.equal(new Date(retimed.nextReleaseAt).toISOString(),'2026-12-01T08:00:00.000Z');
+ await db.exec("update text_capacity_settings set release_time='15:00'");
+ s=await status(db,'2026-12-01T07:00:00Z');assert.equal(s.released,4);assert.equal(s.remaining,4);assert.notEqual(s.batchId,first);
+ await db.exec("update bookings set status='cancelled' where booking_no='A'");assert.equal((await status(db,'2026-12-01T08:00:00Z')).remaining,4);
+ assert.equal((await rows(db,'select count(*)::int as n from text_capacity_batches'))[0].n,2);
+ await db.close();});
+test('saving new schedule first snapshots old due batches, and never changes an existing batch',{skip:!PGlite},async()=>{const db=await setup();await db.exec("update text_capacity_runtime set checked_at=now()-interval '8 days'");
+ const weekly=Array.from({length:7},(_,i)=>({weekday:i+1,enabled:i===1,release_count:7}));
+ await rows(db,"select save_weekly_text_capacity(true,'15:00',$1)",[weekly]);
+ const before=(await rows(db,'select * from text_capacity_batches order by release_at desc limit 1'))[0];assert.equal(before.capacity,4);
+ const actual=(await rows(db,'select text_capacity_status() as s'))[0].s;assert.equal(actual.released,4);
+ const next=await status(db,new Date(new Date(actual.nextReleaseAt).getTime()+1000).toISOString());assert.equal(next.released,7);assert.equal(next.remaining,7);
+ assert.equal((await rows(db,'select capacity from text_capacity_batches where id=$1',[before.id]))[0].capacity,4);
+ await assert.rejects(rows(db,"select save_weekly_text_capacity(true,'15:00','[]')"));
+ await db.close();});
+test('real trigger: public quota capped at four, expiry returns only own batch, manual free and privileges enforced',{skip:!PGlite},async()=>{const db=await setup();
+ await db.exec("insert into text_capacity_batches(release_at,capacity) values(now()-interval '1 minute',4);set role service_role");
+ for(let i=0;i<4;i++)await rows(db,"insert into bookings(booking_no,consultation_method_id) values($1,'00000000-0000-0000-0000-000000000001')",['PUBLIC'+i]);
+ await assert.rejects(rows(db,"insert into bookings(booking_no,consultation_method_id) values('FULL','00000000-0000-0000-0000-000000000001')"),/額滿/);
+ const booking={booking_no:'MANUAL',customer_id:'00000000-0000-0000-0000-000000000002',consultation_method_id:'00000000-0000-0000-0000-000000000001',subtotal:1000,total_price:1000,payment_method:'credit_card',expires_at:'2027-01-01'};
+ await rows(db,'select * from create_staff_manual_booking($1)',[booking]);
+ assert.equal((await rows(db,"select text_capacity_batch_id from bookings where booking_no='MANUAL'"))[0].text_capacity_batch_id,null);
+ await db.exec("update bookings set expires_at=now()-interval '1 minute' where booking_no='PUBLIC0'");assert.equal((await rows(db,'select text_capacity_status() as s'))[0].s.remaining,1);
+ await db.exec('reset role;set role anon');
+ const pub=(await rows(db,'select text_capacity_public_status() as s'))[0].s;assert.equal(pub.remaining,1);assert.equal(pub.batchId,undefined);
+ await assert.rejects(rows(db,"select save_weekly_text_capacity(true,'15:00','[]')"),/permission denied/);
+ await assert.rejects(rows(db,'select text_capacity_status()'),/permission denied/);
+ await assert.rejects(rows(db,'select * from create_staff_manual_booking($1)',[booking]),/permission denied/);
+ await db.close();});
+
+test('closed release invalidates old leftovers instead of resurrecting them when reopened',{skip:!PGlite},async()=>{const db=await setup();await db.exec("update text_capacity_runtime set checked_at='2026-11-23T00:00:00Z'");assert.equal((await status(db,'2026-11-24T07:00:00Z')).remaining,4);await db.exec('update text_capacity_settings set enabled=false');assert.equal((await status(db,'2026-12-01T07:00:00Z')).remaining,0);await db.exec('update text_capacity_settings set enabled=true');assert.equal((await status(db,'2026-12-01T08:00:00Z')).remaining,0);assert.equal((await status(db,'2026-12-08T07:00:00Z')).remaining,4);await db.close();});
+
+test('060 fails safely before changing schema when prerequisite 059 is missing',{skip:!PGlite},async()=>{const db=new PGlite();await assert.rejects(db.exec(fs.readFileSync('supabase/060_independent_weekly_text_batches.sql','utf8')),/059/);await db.exec('rollback');assert.equal((await rows(db,"select to_regclass('public.text_capacity_batches') as t"))[0].t,null);await db.close();});

@@ -1,96 +1,29 @@
-import { taipeiDateKey } from "@/lib/taipei-time";
-import { NextRequest, NextResponse } from "next/server";
-import { cookies } from "next/headers";
-import { isAdminSession } from "@/lib/admin-session";
-import { adminSupabase } from "@/lib/supabase";
+import {NextRequest,NextResponse} from "next/server";
+import {cookies} from "next/headers";
+import {isAdminSession} from "@/lib/admin-session";
+import {adminSupabase} from "@/lib/supabase";
 export const dynamic="force-dynamic";
-async function ok() {
-  return isAdminSession((await cookies()).get("admin_session")?.value);
+async function authorized(){return isAdminSession((await cookies()).get("admin_session")?.value);}
+export async function GET(){
+ if(!await authorized())return NextResponse.json({error:"未登入"},{status:401});
+ const db=adminSupabase();
+ const [settings,weekly,status]=await Promise.all([
+  db.from("text_capacity_settings").select("*").eq("id",true).single(),
+  db.from("text_weekly_release_rules").select("*").order("weekday"),
+  db.rpc("text_capacity_status")]);
+ if(settings.error||weekly.error)return NextResponse.json({error:settings.error?.message||weekly.error?.message},{status:500});
+ return NextResponse.json({settings:{...settings.data,mode:"weekly",monthly_limit:null},weekly:weekly.data||[],capacity:status.error?null:status.data,
+ capacityWarning:status.error?"名額明細尚未就緒，請確認060每週獨立批次更新。":"",used:status.data?.used||0},{headers:{"Cache-Control":"no-store"}});
 }
-export async function GET() {
-  if (!(await ok()))
-    return NextResponse.json({ error: "未登入" }, { status: 401 });
-  const db = adminSupabase(),
-    [{ data: settings, error: settingsError }, { data: weekly, error: weeklyError }, { data: overrides, error: overridesError }, { count, error: countError }] = await Promise.all([
-      db.from("text_capacity_settings").select("*").eq("id", true).single(),
-      db.from("text_weekly_release_rules").select("*").order("weekday"),
-      db.from("text_capacity_date_overrides").select("*").order("release_date"),
-      db
-        .from("bookings")
-        .select("id,consultation_methods!inner(code)", {
-          count: "exact",
-          head: true,
-        })
-        .eq("consultation_methods.code", "text")
-        .neq("status", "cancelled")
-        .gte(
-          "created_at",
-          new Date(`${taipeiDateKey().slice(0,7)}-01T00:00:00+08:00`).toISOString(),
-        ),
-    ]);
-  const loadError = settingsError || weeklyError || overridesError || countError;
-  if (loadError) return NextResponse.json({ error: loadError.message }, { status: 500 });
-  const {data:capacity,error:capacityError}=await db.rpc("text_capacity_status");
-  return NextResponse.json({
-    capacity:capacityError?null:capacity,
-    capacityWarning:capacityError?"名額明細尚未就緒，請先完成059資料庫更新。":"",
-    settings,
-    weekly: weekly || [],
-    overrides: overrides || [],
-    used: capacity?.used ?? count ?? 0,
-  });
-}
-export async function POST(r: NextRequest) {
-  if (!(await ok()))
-    return NextResponse.json({ error: "未登入" }, { status: 401 });
-  const b = await r.json(),
-    db = adminSupabase(),
-    { error } = await db.from("text_capacity_settings").upsert({
-      id: true,
-      enabled: Boolean(b.enabled),
-      mode: b.mode === "weekly" ? "weekly" : "monthly",
-      release_time: b.releaseTime || "15:00",
-      monthly_limit: b.monthlyLimit === "" ? null : Number(b.monthlyLimit),
-      updated_at: new Date().toISOString(),
-    });
-  if (!error && Array.isArray(b.weekly)) {
-    const { error: weeklyError } = await db.from("text_weekly_release_rules").upsert(
-      b.weekly.map(
-        (x: {
-          weekday: number;
-          enabled: boolean;
-          release_count: number | string;
-        }) => ({
-          weekday: x.weekday,
-          enabled: Boolean(x.enabled),
-          release_count: Number(x.release_count) || 0,
-          updated_at: new Date().toISOString(),
-        }),
-      ),
-    );
-    if (weeklyError) return NextResponse.json({ error: weeklyError.message }, { status: 400 });
-  }
-  if (!error && Array.isArray(b.overrides)) {
-    const normalized = b.overrides.map((x: { release_date?: string; release_count?: number | string; note?: string }) => ({
-      release_date: String(x.release_date || ""),
-      release_count: Math.max(0, Number(x.release_count) || 0),
-      note: String(x.note || "").trim() || null,
-      updated_at: new Date().toISOString(),
-    })).filter((x: { release_date: string }) => /^\d{4}-\d{2}-\d{2}$/.test(x.release_date));
-    const { data: current, error: currentError } = await db.from("text_capacity_date_overrides").select("release_date");
-    if (currentError) return NextResponse.json({ error: currentError.message }, { status: 400 });
-    const keep = new Set(normalized.map((x: { release_date: string }) => x.release_date));
-    const remove = (current || []).map((x: { release_date: string }) => x.release_date).filter((date: string) => !keep.has(date));
-    if (remove.length) {
-      const { error: deleteError } = await db.from("text_capacity_date_overrides").delete().in("release_date", remove);
-      if (deleteError) return NextResponse.json({ error: deleteError.message }, { status: 400 });
-    }
-    if (normalized.length) {
-      const { error: overrideError } = await db.from("text_capacity_date_overrides").upsert(normalized, { onConflict: "release_date" });
-      if (overrideError) return NextResponse.json({ error: overrideError.message }, { status: 400 });
-    }
-  }
-  return error
-    ? NextResponse.json({ error: error.message }, { status: 400 })
-    : NextResponse.json({ ok: true });
+export async function POST(request:NextRequest){
+ if(!await authorized())return NextResponse.json({error:"未登入"},{status:401});
+ try{
+  const body=await request.json();
+  if(typeof body.enabled!=="boolean"||!/^([01]\d|2[0-3]):[0-5]\d(?::00)?$/.test(String(body.releaseTime||""))||!Array.isArray(body.weekly)||body.weekly.length!==7)throw Error("請設定釋出時間與完整每週規則");
+  const weekly=body.weekly.map((row:any)=>({weekday:Number(row.weekday),enabled:row.enabled,release_count:Number(row.release_count)}));
+  if(new Set(weekly.map((row:any)=>row.weekday)).size!==7||weekly.some((row:any)=>!Number.isInteger(row.weekday)||row.weekday<1||row.weekday>7||typeof row.enabled!=="boolean"||!Number.isInteger(row.release_count)||row.release_count<0||row.release_count>2147483647))throw Error("星期不可重複，名額須為非負整數");
+  const {error}=await adminSupabase().rpc("save_weekly_text_capacity",{p_enabled:body.enabled,p_release_time:body.releaseTime,p_weekly:weekly});
+  if(error)return NextResponse.json({error:["PGRST202","42883"].includes(error.code||"")?"請先執行060每週獨立批次SQL，再儲存設定。":error.message},{status:400});
+  return NextResponse.json({ok:true});
+ }catch(error){return NextResponse.json({error:error instanceof Error?error.message:"設定格式錯誤"},{status:400});}
 }

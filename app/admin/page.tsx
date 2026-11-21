@@ -1,10 +1,10 @@
 "use client";
 import TimeOffEditor from "./TimeOffEditor";
+import TextCapacitySummary from "../components/TextCapacitySummary";
 import { overlapsTimeOff, type VideoTimeOff } from "@/lib/video-time-off";
 import { earliestVideoBookingDate, videoBookingDateLabel, validVideoLeadDays } from "@/lib/video-booking-window";
 import { useEffect, useMemo, useState, useRef } from "react";
 type H = { holiday_date: string; note: string | null };
-type TextDateOverride = { release_date: string; release_count: number | string; note: string | null };
 const days = ["一", "二", "三", "四", "五", "六", "日"],
   times = Array.from(
     { length: 91 },
@@ -51,17 +51,11 @@ export default function Admin() {
     [textSaveMessage, setTextSaveMessage] = useState("");
   const [textCap, setTextCap] = useState<any>({
       enabled: true,
-      mode: "monthly",
+      mode: "weekly",
       release_time: "15:00",
-      monthly_limit: "",
     }),
-    [textUsed, setTextUsed] = useState(0),
     [textCapacity,setTextCapacity]=useState<any>(null),
     [textCapacityWarning,setTextCapacityWarning]=useState(""),
-    [textOverrides, setTextOverrides] = useState<TextDateOverride[]>([]),
-    [overrideDate, setOverrideDate] = useState(today()),
-    [overrideCount, setOverrideCount] = useState<number | string>(0),
-    [overrideNote, setOverrideNote] = useState(""),
     [weeklyRelease, setWeeklyRelease] = useState<any[]>(
       days.map((_, i) => ({
         weekday: i + 1,
@@ -113,9 +107,7 @@ export default function Admin() {
       if (x.ok) {
         const y = await x.json();
         setTextCap(y.settings);
-        setTextUsed(y.used);
         setTextCapacity(y.capacity||null);setTextCapacityWarning(y.capacityWarning||"");
-        setTextOverrides(y.overrides || []);
         setWeeklyRelease(
           y.weekly?.length
             ? y.weekly
@@ -128,49 +120,30 @@ export default function Admin() {
       } else setError((await x.json()).error || "文字諮詢名額載入失敗");
     });
   }
-  async function saveTextCapacity(overrides: TextDateOverride[] = textOverrides) {
+  useEffect(()=>{
+    if(!login)return;let active=true,busy=false;
+    const refresh=async()=>{if(busy||document.visibilityState!=="visible")return;busy=true;try{const r=await fetch("/api/admin/text-capacity",{cache:"no-store"}),j=await r.json();if(!r.ok)throw Error(j.error||"名額讀取失敗");if(active){setTextCapacity(j.capacity||null);setTextCapacityWarning(j.capacityWarning||"");}}catch{if(active)setTextCapacityWarning("無法確認最新名額，請稍後重新整理。");}finally{busy=false;}};
+    const timer=window.setInterval(()=>void refresh(),15000);window.addEventListener("focus",refresh);return()=>{active=false;window.clearInterval(timer);window.removeEventListener("focus",refresh);};
+  },[login]);
+  async function saveTextCapacity() {
     setTextSaveMessage("儲存中…");
     const r = await fetch("/api/admin/text-capacity", {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         enabled: textCap.enabled,
-        monthlyLimit: textCap.monthly_limit ?? "",
-        mode: textCap.mode,
         releaseTime: textCap.release_time,
         weekly: weeklyRelease,
-        overrides,
       }),
     });
     if (r.ok) {
-      setTextSaveMessage("✓ 已儲存");
+      setTextSaveMessage("✓ 已儲存，下次釋出採用新規則；本批名額不變");
       load();
       window.setTimeout(() => setTextSaveMessage(""), 3500);
     } else {
       setTextSaveMessage("");
       setError((await r.json()).error);
     }
-  }
-  async function addTextOverride() {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(overrideDate)) return setError("請選擇個別設定日期");
-    const releaseCount = Math.max(0, Number(overrideCount) || 0);
-    const next = [...textOverrides.filter((entry) => entry.release_date !== overrideDate), {
-      release_date: overrideDate,
-      release_count: releaseCount,
-      note: overrideNote.trim() || null,
-    }].sort((a, b) => a.release_date.localeCompare(b.release_date));
-    setTextOverrides(next);
-    setOverrideNote("");
-    await saveTextCapacity(next);
-  }
-  async function removeTextOverride(releaseDate: string) {
-    if (!window.confirm(`確定刪除 ${releaseDate} 的個別名額設定嗎？`)) return;
-    const next = textOverrides.filter((item) => item.release_date !== releaseDate);
-    setTextOverrides(next);
-    await saveTextCapacity(next);
-  }
-  function weekdayLabel(value: string) {
-    return new Intl.DateTimeFormat("zh-TW", { timeZone: "Asia/Taipei", weekday: "short" }).format(new Date(`${value}T12:00:00+08:00`));
   }
   function confirmTextEnabled(value: boolean) {
     if (window.confirm(`確定要${value ? "開啟" : "關閉"}文字諮詢預約嗎？`))
@@ -368,9 +341,7 @@ export default function Admin() {
       <div className="consultationSettingsGroup textConsultationGroup">
       <section className="adminCard textSettingsBlock">
         <h2>文字諮詢設定</h2>
-        <p>本月佔用公開名額：{textUsed} 筆（新制後台手動建立不佔名額）</p>
-        {textCapacityWarning&&<p role="alert">{textCapacityWarning}</p>}
-        {textCapacity&&<div role="status"><p>已釋出：{textCapacity.unlimited?"不限":textCapacity.released} 位・剩餘：{textCapacity.unlimited?"不限":textCapacity.remaining} 位・{textCapacity.available?"可預約":textCapacity.reason==="disabled"?"已關閉預約":textCapacity.reason==="not_released"?"尚未到釋出時間／尚未安排名額":"目前額滿"}</p>{textCapacity.nextReleaseAt&&<p>下次釋出：{new Date(textCapacity.nextReleaseAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})}</p>}<p>每週規則依指定星期及每日釋出時間累計，不代表儲存後立即加開。個別日期設定會取代該日每週規則。</p></div>}
+        <TextCapacitySummary capacity={textCapacity} warning={textCapacityWarning}/>
         <div className="ruleActions">
           <button
             className={!textCap.enabled ? "closeMode" : ""}
@@ -385,47 +356,7 @@ export default function Admin() {
             開啟
           </button>
         </div>
-        <div className="adminGrid textSettingsControls">
-          <label>
-            名額規則
-            <select
-              value={textCap.mode}
-              onChange={(e) => setTextCap({ ...textCap, mode: e.target.value })}
-            >
-              <option value="monthly">每月開放名額</option>
-              <option value="weekly">每週釋出名額</option>
-            </select>
-          </label>
-          <label>
-            釋出時間
-            <input
-              type="time"
-              value={String(textCap.release_time || "15:00").slice(0, 5)}
-              onChange={(e) =>
-                setTextCap({ ...textCap, release_time: e.target.value })
-              }
-            />
-          </label>
-        </div>
-        {textCap.mode === "monthly" && (
-          <div className="adminGrid textMonthlyRule">
-            <label>
-              該月總名額
-              <input
-                type="number"
-                min="0"
-                value={textCap.monthly_limit ?? ""}
-                onChange={(e) =>
-                  setTextCap({ ...textCap, monthly_limit: e.target.value })
-                }
-                placeholder="不限"
-              />
-            </label>
-            <p>系統會依當月天數計算平均值，每天到指定時間自動累計釋出。</p>
-          </div>
-        )}
-        {textCap.mode === "weekly" && (
-          <div className="textRulePanel"><div className="textRuleHeading"><div><span>01</span><div><h3>每週固定規則</h3><p>設定每週固定釋出的星期與名額。</p></div></div></div><div className="weeklyReleaseGrid">
+          <div className="textRulePanel weeklyBatchPanel"><div className="textRuleHeading weeklyBatchHeading"><div><span>01</span><div><h3>每週固定規則</h3><p>每批獨立開放，舊名額不累加。</p></div></div><label className="weeklyReleaseTime">釋出時間<input type="time" value={String(textCap.release_time||"15:00").slice(0,5)} onChange={e=>setTextCap({...textCap,release_time:e.target.value})}/></label></div><div className="weeklyReleaseGrid">
             {weeklyRelease.map((rule, i) => (
               <label
                 className={rule.enabled ? "enabled" : ""}
@@ -462,23 +393,6 @@ export default function Admin() {
               </label>
             ))}
           </div></div>
-        )}
-        <div className="textRulePanel textOverridePanel">
-          <div className="textRuleHeading"><div><span>02</span><div><h3>個別日期名額</h3><p>個別日期設定優先於每週固定規則，設定 0 位也會有效關閉當日名額。</p></div></div><b>個別日期 ＞ 每週設定</b></div>
-          <div className="textOverrideForm">
-            <label>日期<input type="date" value={overrideDate} onChange={(e) => setOverrideDate(e.target.value)} /></label>
-            <label>開放名額<input type="number" min="0" value={overrideCount} onChange={(e) => setOverrideCount(e.target.value)} /></label>
-            <label>備註（選填）<input value={overrideNote} onChange={(e) => setOverrideNote(e.target.value)} placeholder="例如：臨時加開" /></label>
-            <button type="button" onClick={addTextOverride}>加入／更新</button>
-          </div>
-          {textOverrides.length ? <div className="textOverrideList">{textOverrides.map((entry) => <div key={entry.release_date}>
-            <span className="textOverrideDate"><b>{entry.release_date}</b><small>{weekdayLabel(entry.release_date)}</small></span>
-            <strong>{entry.release_count} 位</strong>
-            <span className="textOverrideNote">{entry.note || "無備註"}</span>
-            <button type="button" onClick={() => { setOverrideDate(entry.release_date); setOverrideCount(entry.release_count); setOverrideNote(entry.note || ""); }}>編輯</button>
-            <button type="button" className="danger" onClick={() => void removeTextOverride(entry.release_date)}>刪除</button>
-          </div>)}</div> : <div className="textOverrideEmpty">尚未設定個別日期，系統會使用每週固定規則。</div>}
-        </div>
         <button className="holidayButton" onClick={() => void saveTextCapacity()}>
           儲存文字名額設定
         </button>

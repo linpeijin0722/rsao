@@ -104,6 +104,9 @@ export default function Page() {
     [publicCatalogError, setPublicCatalogError] = useState(""),
     [textFull, setTextFull] = useState(false),
     [textCapacityError,setTextCapacityError]=useState(""),
+    [textCapacityReason,setTextCapacityReason]=useState(""),
+    [textRemaining,setTextRemaining]=useState<number|null>(null),
+    [textReleased,setTextReleased]=useState<number|null>(null),
     [method, setMethod] = useState<Method | null>(null),
     [slots, setSlots] = useState<Slot[]>([]),
     [month, setMonth] = useState(""),
@@ -275,7 +278,7 @@ export default function Page() {
         if (!active) return;
         setMethods(Array.isArray(catalog.methods) ? catalog.methods : FIXED_METHODS);
         setItems(Array.isArray(catalog.items) ? catalog.items : []);
-        setTextFull(Boolean(catalog.textFull));setTextCapacityError(catalog.textCapacityError||"");
+        setTextFull(Boolean(catalog.textFull));setTextRemaining(catalog.textRemaining??null);setTextReleased(catalog.textReleased??null);setTextCapacityError(catalog.textCapacityError||"");setTextCapacityReason(catalog.textCapacityReason||"");
         setPublicCatalogError("");
       })
       .catch((catalogError) => {
@@ -289,7 +292,7 @@ export default function Page() {
   useEffect(()=>{
     if(screen!=="method")return;
     let active=true,inflight=false;
-    const refresh=async()=>{if(inflight)return;inflight=true;try{const response=await fetch("/api/catalog",{cache:"no-store"}),catalog=await response.json();if(!response.ok)throw Error(catalog.error||"名額讀取失敗");if(active){setTextFull(Boolean(catalog.textFull));setTextCapacityError(catalog.textCapacityError||"");}}catch{if(active)setTextCapacityError("無法確認最新名額，請稍後重新整理。");}finally{inflight=false;}};
+    const refresh=async()=>{if(inflight)return;inflight=true;try{const response=await fetch("/api/catalog",{cache:"no-store"}),catalog=await response.json();if(!response.ok)throw Error(catalog.error||"名額讀取失敗");if(active){setTextFull(Boolean(catalog.textFull));setTextRemaining(catalog.textRemaining??null);setTextReleased(catalog.textReleased??null);setTextCapacityError(catalog.textCapacityError||"");setTextCapacityReason(catalog.textCapacityReason||"");}}catch{if(active)setTextCapacityError("無法確認最新名額，請稍後重新整理。");}finally{inflight=false;}};
     const visible=()=>{if(document.visibilityState==="visible")void refresh();};
     void refresh();const timer=window.setInterval(()=>{if(document.visibilityState==="visible")void refresh();},15000);
     window.addEventListener("focus",visible);document.addEventListener("visibilitychange",visible);
@@ -348,7 +351,7 @@ export default function Page() {
     setBusy(true);
     try {
       let selected=method;
-       if(selected.code==="text"||!selected.id||!items.length){const catalogResponse=await fetch("/api/catalog",{cache:"no-store"}),catalog=await catalogResponse.json();if(!catalogResponse.ok)throw Error(catalog.error);setItems(catalog.items);setTextFull(Boolean(catalog.textFull));setTextCapacityError(catalog.textCapacityError||"");selected=catalog.methods.find((m:Method)=>m.code===method.code);if(!selected)throw Error("找不到諮詢方式");setMethod(selected);if(selected.code==="text"&&catalog.textCapacityError)throw Error(catalog.textCapacityError);if(selected.code==="text"&&catalog.textFull){setAlertMessage("目前文字諮詢預約已額滿");return}}
+       if(selected.code==="text"||!selected.id||!items.length){const catalogResponse=await fetch("/api/catalog",{cache:"no-store"}),catalog=await catalogResponse.json();if(!catalogResponse.ok)throw Error(catalog.error);setItems(catalog.items);setTextFull(Boolean(catalog.textFull));setTextRemaining(catalog.textRemaining??null);setTextReleased(catalog.textReleased??null);setTextCapacityError(catalog.textCapacityError||"");setTextCapacityReason(catalog.textCapacityReason||"");selected=catalog.methods.find((m:Method)=>m.code===method.code);if(!selected)throw Error("找不到諮詢方式");setMethod(selected);if(selected.code==="text"&&catalog.textCapacityError)throw Error(catalog.textCapacityError);if(selected.code==="text"&&catalog.textFull){setAlertMessage("目前文字諮詢預約已額滿");return}}
       if(selected.code==="text"){setScreen("slots");return}
       const r = await fetch(`/api/slots?methodId=${selected.id}`),
         j = await r.json();
@@ -669,10 +672,10 @@ export default function Page() {
                       <>
                         <p className="methodWarning">
                           {textCapacityError|| (textFull
-                            ? "目前預約已額滿"
+                            ? textCapacityReason==="not_released"?"尚未到開放時間":textCapacityReason==="disabled"?"目前暫停文字預約":"目前預約已額滿"
                             : "不指定時間，請詳看下一頁說明")}
                         </p>
-                        {!textFull && <small>約3–14個工作天內收到結果</small>}
+                        {!textCapacityError&&textRemaining!==null&&textReleased!==null&&textReleased>0&&<small>目前剩餘 {textRemaining}／{textReleased} 位</small>}{!textFull && <small>約3–14個工作天內收到結果</small>}
                       </>
                     )}
                   </button>

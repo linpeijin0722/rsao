@@ -10,7 +10,7 @@ export async function GET() {
       { data: methods, error: methodError },
       { data: items, error: itemError },
       { data: subItems, error: subError },
-      { data: textAvailable, error: textCapacityError },
+      { data: textCapacity, error: textCapacityError },
     ] = await Promise.all([
       db
         .from("consultation_methods")
@@ -31,10 +31,11 @@ export async function GET() {
         .select("id,item_id,title,description,price,is_default,sort_order")
         .eq("is_active", true)
         .order("sort_order"),
-      db.rpc("text_booking_available"),
+      db.rpc("text_capacity_public_status"),
     ]);
     if (methodError || itemError || subError)
       throw methodError || itemError || subError;
+    const capacityUnavailable=textCapacityError||!textCapacity||typeof textCapacity.available!=="boolean";
     const merged = (items ?? []).map((item) => ({
       ...item,
       sub_items: (subItems ?? []).filter((sub) => sub.item_id === item.id),
@@ -42,8 +43,11 @@ export async function GET() {
     return NextResponse.json({
       methods,
       items: merged,
-      textFull: textCapacityError ? true : textAvailable === false,
-      textCapacityError: textCapacityError ? "文字名額暫時無法確認，請重新整理名額。" : "",
+      textFull: capacityUnavailable ? true : textCapacity?.available === false,
+      textRemaining: capacityUnavailable ? null : textCapacity?.remaining ?? null,
+      textReleased: capacityUnavailable ? null : textCapacity?.released ?? null,
+      textCapacityReason: capacityUnavailable?"error":textCapacity.reason,
+      textCapacityError: capacityUnavailable ? "文字名額暫時無法確認，請重新整理名額。" : "",
     },{headers:{"Cache-Control":"no-store"}});
   } catch (error) {
     return NextResponse.json(
