@@ -1521,6 +1521,7 @@ export default function QuickConsultationReply({
                   <button type="button" className={view === "question" ? "selected" : ""} onClick={() => pickTarget("question", activeQuestion)}>客人問題快速回覆</button>
                 </nav>
               )}
+              {sections.some(s=>s.itemCode.startsWith('past-life-'))&&<nav className="pastLifeEntryLinks" aria-label="前世故事填寫入口">{sections.map((s,index)=>s.itemCode.startsWith('past-life-')&&<button type="button" key={s.slotIndex} onClick={()=>{pickTarget('section',index);window.requestAnimationFrame(()=>writingRoot.current?.querySelector('.pastLifeStudio')?.scrollIntoView({behavior:'smooth',block:'start'}));}}>填寫前世故事{s.targetName||s.profileName?'｜'+(s.targetName||s.profileName):''}</button>)}</nav>}
               {writingDraft.ready&&view==="section"&&section?.itemCode.startsWith("past-life-")&&<PastLifeStudio key={`past:${section.slotIndex}:${section.profileName}:${section.targetName}`} scope={`${section.slotIndex}:${section.profileName}:${section.targetName}`} value={sectionDraft.pastLife}
                 questionAnswers={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.answer]))} relationship={section.itemCode==='past-life-relationship'} questions={data.questions.filter(q=>q.itemCode===section.itemCode&&q.profileName===section.profileName)}
                 generate={body=>post({...body,sectionSlotIndex:section.slotIndex})}
