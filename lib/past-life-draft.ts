@@ -24,7 +24,10 @@ export const personalityGroups=[
 {label:'急躁較真',options:['想到事情就想趕快做好','遇到不公平的事會直接說','做事急，有時沒有耐心解釋','認定的事不容易改變','其實很怕事情失去掌握','有時越在意越說得重，事後又覺得後悔']}
 ];
 
-export function togglePastLifeTrait(value:string,trait:string){const values=value.split(/[、，,\n]/).map(x=>x.trim()).filter(Boolean);return (values.includes(trait)?values.filter(x=>x!==trait):[...values,trait]).join('、');}
+function escapeChoice(value:string){return value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
+export function hasPastLifeTrait(value:string,trait:string){return new RegExp('(?:^|[、\n])'+escapeChoice(trait)+'(?=[、\n]|$)').test(value);}
+export function togglePastLifeTrait(value:string,trait:string){if(hasPastLifeTrait(value,trait))return value.replace(new RegExp('(^|[、\n])'+escapeChoice(trait)+'(?=[、\n]|$)','g'),'$1').replace(/、{2,}/g,'、').replace(/^[、\n]+|[、\n]+$/g,'');return [value.trim(),trait].filter(Boolean).join(value.includes('因為是女娃，不受家裡待見')?'\n':'、');}
+
 
 // Consistent editorial age bands confirmed by the user.
 export function pastLifeDeathEnding(age:string){
@@ -57,3 +60,11 @@ export function normalizeStoryNarrator(text:string,gender:string){const spouse=g
 const negativeQuickChoices=new Set(['有佔有慾','個性強勢','比較霸道','沉默寡言','不太會拒絕別人','對不熟的人比較有戒心','認定的事不容易改變','怕麻煩到別人','做決定常想很久','不高興會放在心裡','別人的一句話會想很久','心裡有事不太會說','做事比較急','容易替別人擔心','情緒來得快也去得快','在意別人怎麼看自己','有一點好強不服輸','不受父母待見','家境清苦要幫忙家計','父母對自己要求嚴格','家裡有想把自己賣掉','不接受父母的安排','工作上遭到排擠','後來失去原本職務','因結交不當朋友而被牽連','遭人舉報而失去職務','後來名聲與信任慢慢流失','有佔有慾而且比較霸道','彼此常常互不理解','對方的管束讓自己受不了','有時懷念以前的工作機會','婚後有些鬱鬱寡歡']);
 export function sortPastLifeChoices(choices:readonly string[]){return [...choices].sort((a,b)=>Number(negativeQuickChoices.has(a))-Number(negativeQuickChoices.has(b)));}
 export function replyGroupOpen(expanded:string){return expanded==='replies';}
+
+export const femaleBirthCause='因為是女娃，不受家裡待見';
+export const birthMindChoices=['造成自己容易自卑的心性','造成自己容易過度討好的心性','造成自己充滿防備心','讓自己凡事都想靠自己'];
+export function groupChoiceLine(value:string,label:string){return value.split('\n').find(line=>line===label||line.startsWith(label+'，'))||'';}
+export function toggleChoiceGroup(value:string,label:string){const lines=value.split('\n').filter(Boolean),found=Boolean(groupChoiceLine(value,label));return (found?lines.filter(line=>line!==label&&!line.startsWith(label+'，')):[...lines,label]).join('\n');}
+export function toggleChoiceDetail(value:string,label:string,detail:string,choices:readonly string[]){const line=groupChoiceLine(value,label),selected=choices.filter(option=>line.includes(option)),next=selected.includes(detail)?selected.filter(option=>option!==detail):[...selected,detail],replacement=label+(next.length?'，'+next.join('；'):'');const lines=value.split('\n').filter(row=>row&&row!==label&&!row.startsWith(label+'，'));return [...lines,replacement].join('\n');}
+export function historicalBirthChoices(gender:string){return gender==='女'?['父母疼愛自己，也願意教導自己','家裡讓自己識字學藝',femaleBirthCause,'家境清苦，從小幫忙家務','父母想把自己送養或賣掉']:gender==='男'?['是家中老來得子，備受父母寵愛','家裡願意栽培自己讀書求取功名','自幼受父母疼愛，也被寄予厚望','家境清苦，年幼便幫忙家計','父母管教嚴格，常要求自己出人頭地']:pastLifeExperienceChoices.birth;}
+export function historicalMarriageChoices(gender:string){return gender==='男'?['對妻子疼愛有加','願意分擔家計，也照顧妻兒','夫妻彼此體諒，家中相處和睦','喜歡酒色歡場','對妻子沒有善待','夫妻爭執，造成許多家庭紛爭','後來又納妾，家中常有爭執']:gender==='女'?['丈夫對自己疼愛有加','丈夫會維護自己，不讓外人欺負','丈夫顧念家計，也願意照顧妻兒','丈夫喜歡酒色歡場','丈夫常在外流連，讓自己獨守空閨','丈夫對自己冷淡，夫妻時常爭執','丈夫後來納妾，家中多了紛爭']:pastLifeExperienceChoices.spouseRelation;}
