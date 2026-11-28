@@ -1,7 +1,7 @@
 "use client";
 import {recoveryWritingText} from "@/lib/writing-draft-recovery";
 import PastLifeStudio from "./PastLifeStudio";
-import {pastLifeAdviceParts,mergePastLifeAdvice,type PastLifeDraft} from "@/lib/past-life-draft";
+import {safeQuestionAnswer,pastLifeAdviceParts,mergePastLifeAdvice,type PastLifeDraft} from "@/lib/past-life-draft";
 import {useWritingDraft} from "./useWritingDraft";
 import AnnualFortuneEditor from "./AnnualFortuneEditor";
 import AiAnswerChoices from "./AiAnswerChoices";
@@ -298,7 +298,7 @@ export default function QuickConsultationReply({
     if(Object.prototype.hasOwnProperty.call(value,"worshipDeities"))setWorshipDeities(value.worshipDeities);
     if(Object.prototype.hasOwnProperty.call(value,"namingRows"))setNamingRows(value.namingRows);
     if(Object.prototype.hasOwnProperty.call(value,"openPanels"))setOpenPanels(value.openPanels);
-    if(Object.prototype.hasOwnProperty.call(value,"drafts"))setDrafts(value.drafts);
+    if(Object.prototype.hasOwnProperty.call(value,"drafts"))setDrafts(Object.fromEntries(Object.entries(value.drafts||{}).map(([key,row])=>{const draft=row as any,answer=safeQuestionAnswer(draft.answer||'');return [key,{...draft,answer:answer||safeQuestionAnswer(data?.questionReplies?.[key]?.answer||''),completed:Boolean(answer)&&draft.completed===true}];})));
     if(Object.prototype.hasOwnProperty.call(value,"sectionDrafts"))setSectionDrafts(value.sectionDrafts);
     if(Object.prototype.hasOwnProperty.call(value,"manualSectionReplies"))setManualSectionReplies(value.manualSectionReplies);
     if(Object.prototype.hasOwnProperty.call(value,"activeInfantBySection"))setActiveInfantBySection(value.activeInfantBySection);

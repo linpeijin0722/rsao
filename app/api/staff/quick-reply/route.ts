@@ -1,3 +1,4 @@
+import {safeQuestionAnswer} from "@/lib/past-life-draft";
 import {generatePastLifeChoices} from "@/lib/past-life-ai";
 import {parseAnnual,annualAges,annualText} from "@/lib/annual-fortune";
 import { generateQuestionChoices } from "@/lib/ai-question-choices";
@@ -1735,8 +1736,8 @@ async function context(bookingNo: string, requestedDocumentId = "", externalItem
       const existing = slot.itemCode === "past-life-relationship" && rawExisting.profileName !== slot.profileName ? {} : rawExisting;
       const savedAnswer = clean(existing.answer);
       const documentAnswer = clean(slot.answer);
-      const safeSavedAnswer = /^(?:Q\d+\s*[:：]|【)/u.test(savedAnswer) ? "" : savedAnswer;
-      const safeDocumentAnswer = /^(?:Q\d+\s*[:：]|【)/u.test(documentAnswer) ? "" : documentAnswer;
+      const safeSavedAnswer = safeQuestionAnswer(savedAnswer);
+      const safeDocumentAnswer = safeQuestionAnswer(documentAnswer);
       return [
         String(slot.slotIndex),
         {
@@ -1881,10 +1882,11 @@ export async function POST(request: NextRequest) {
       if(!slot||data.external)return NextResponse.json({error:"請從這筆預約的前世因果項目開啟"},{status:400});
       const scope={itemCode:slot.itemCode,profileName:slot.profileName,targetName:slot.targetName||""};
       if(body.mode==="past_life_source")return NextResponse.json({ok:true,story:await getPastLifeStory(data.documentDetail.google_document_id,scope)});
-      const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events','spousePersonality','sons','daughters','death','deathAge'].map(key=>[key,String(body.fields?.[key]||'').slice(0,1000)]));
+      const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events','spousePersonality','sons','daughters','death','deathAge','birth','growth','career','spouseRelation','marriedLife'].map(key=>[key,String(body.fields?.[key]||'')]));
+      if(Object.values(fields).some(text=>text.length>6000))throw Error('單一故事欄位超過6000字，請先精簡；原稿仍保留。');
       fields.hasEvents=fields.events.trim()?'有':'';
       if(fields.deathAge&&(!/^\d{1,3}$/.test(fields.deathAge)||Number(fields.deathAge)>150))throw Error('幾歲過世請填入0至150的整數');
-      if(!['是','有','有結親'].includes(fields.marriage))fields.spousePersonality='';
+      if(!['是','有','有結親'].includes(fields.marriage)){fields.spousePersonality='';fields.spouseRelation='';fields.marriedLife='';}
       if(!['是','有','有子女'].includes(fields.children)){fields.sons='';fields.daughters='';}
       for(const key of ['sons','daughters'])if(fields[key]&&!/^\d{1,2}$/.test(fields[key]))throw Error('子女人數請填入0至99的整數');
       const story=String(body.story||'');if(story.length>16000)throw Error("故事過長，請先分段整理");

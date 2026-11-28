@@ -1,4 +1,4 @@
-export type PastLifeFields={era:string;gender:string;identity:string;marriage:string;children:string;personality:string;hasEvents:string;events:string;death?:string;deathAge?:string;spousePersonality?:string;sons?:string;daughters?:string};
+export type PastLifeFields={era:string;gender:string;identity:string;marriage:string;children:string;personality:string;hasEvents:string;events:string;death?:string;deathAge?:string;birth?:string;growth?:string;career?:string;spouseRelation?:string;marriedLife?:string;spousePersonality?:string;sons?:string;daughters?:string};
 export type PastLifeDraft={fields:PastLifeFields;lifeFields?:Record<string,PastLifeFields>;story:string;previousStories?:string[]};
 export const emptyPastLifeFields=():PastLifeFields=>({era:"",gender:"",identity:"",marriage:"",children:"",personality:"",hasEvents:"",events:""});
 
@@ -27,3 +27,8 @@ export function pastLifeDeathEnding(age:string){
 export function applyPastLifeDeathAge(text:string,age:string){const ending=pastLifeDeathEnding(age);if(!ending)return text.trim();let result=text.trim().replace(/(?:早夭|得年|享年|享壽)[ \t]*\d{1,3}[ \t]*歲/g,ending);if(!new RegExp(ending+'[。！!\s]*$').test(result))result=result.replace(/[。；;\s]+$/,'')+'。'+ending+'。';return result;}
 
 export function cleanPastLifeGeneratedText(text:string){return text.replace(/(?:[（(]\s*)?供阿嫂參考[，,、；;\s]*不代表已查證[。.!！]?(?:\s*[）)])?/g,'').trim();}
+
+export const pastLifeExperienceChoices={birth:['父母疼愛自己','不受父母待見','家裡願意給資源栽培','家境清苦要幫忙家計','父母對自己要求嚴格','家裡有想把自己賣掉'],growth:['不接受父母的安排','離開家鄉外出打拼','留在家裡幫忙','遇到願意教導自己的老師','得到他人引薦','靠自己慢慢摸索'],career:['工作做得順手','做事得人信任','受到大家愛戴','有貴人願意提攜','工作上遭到排擠','後來失去原本職務'],events:['因結交不當朋友而被牽連','遭人舉報而失去職務','遇到困難時有人伸出援手','曾有一段受人看好的日子','後來名聲與信任慢慢流失','家庭成為自己的依靠'],spouseRelation:['對自己疼愛有加','會保護自己不受外人欺負','有佔有慾而且比較霸道','對自己溫柔體貼','彼此常常互不理解','對方的管束讓自己受不了'],marriedLife:['婚後把心思放在照顧家庭','婚後仍在外面工作','希望孩子過安穩的日子','有時懷念以前的工作機會','婚後有些鬱鬱寡歡','家庭相處安穩']};
+
+// A document heading is a boundary, not a consultation answer.
+export function safeQuestionAnswer(value:string){const lines=String(value||'').split('\n'),out:string[]=[];for(const line of lines){if(/^[ \t]*(?:(?:[^\n【《]{0,80})[【《](?:前世因果|前世|前前世|前前前世|綜觀今生|兩人相處建議)[】》]|Q\d+[ \t]*[:：]|項目[ \t]*\d+)/.test(line))break;out.push(line);}return out.join('\n').trim();}
