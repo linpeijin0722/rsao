@@ -73,10 +73,12 @@ export async function GET() {
     for(const booking of bookings)booking.document_history=(docs||[]).filter((doc:any)=>doc.booking_id===booking.id);
   }
   if(bookings.length){const {data:schedules,error:scheduleError}=await adminSupabase().from('consultation_return_schedules').select('id,booking_no,scheduled_for,status,sent_at,last_error').in('booking_no',bookings.map(b=>b.booking_no)).order('created_at',{ascending:false});for(const booking of bookings){booking.return_schedules=(schedules||[]).filter(s=>s.booking_no===booking.booking_no);booking.return_schedule_error=!!scheduleError}}
+  let specialNotesWarning="";
+  if(bookingIds.length){try{const {data:notes,error:notesError}=await db.from("booking_special_notes").select("booking_id,content,pending,revision,updated_at").in("booking_id",bookingIds);if(notesError)specialNotesWarning="特殊情況備註尚未就緒，請確認062資料庫更新。";const byBooking=new Map((notes||[]).map(note=>[note.booking_id,note]));for(const booking of bookings)booking.special_note=byBooking.get(booking.id)||null;}catch{specialNotesWarning="特殊情況備註暫時無法讀取；預約列表仍可查看。";}}
   let resultSyncWarning = "";
   try { await syncReturnedStatus(db, bookings, listReturnedConsultationDocumentIds); }
   catch (error) { console.error("回傳資料夾同步失敗", error); resultSyncWarning = "已回傳資料夾暫時無法同步，請稍後重新整理；若持續發生，請確認 Google 服務帳號具有資料夾讀取權限"; }
-  return NextResponse.json({ bankAccountWarning:bankError?"收款帳號管理尚未就緒，請確認058資料庫更新；預約列表仍可正常查看。":"", resultSyncWarning, bookings, customers: customers || [], consultationProfiles: consultationProfiles || [],paymentSettings,bankAccounts:bankAccounts||[] });
+  return NextResponse.json({ specialNotesWarning, bankAccountWarning:bankError?"收款帳號管理尚未就緒，請確認058資料庫更新；預約列表仍可正常查看。":"", resultSyncWarning, bookings, customers: customers || [], consultationProfiles: consultationProfiles || [],paymentSettings,bankAccounts:bankAccounts||[] });
 }
 export async function POST(request: NextRequest) {
   if (!isAdminSession((await cookies()).get("admin_session")?.value))
@@ -89,7 +91,12 @@ export async function POST(request: NextRequest) {
       .is("consultation_result_manual_at",null).is("consultation_result_returned_at",null).is("consultation_result_detected_at",null)
       .select("id").maybeSingle();
     if(error)return NextResponse.json({error:error.message},{status:500});
-    if(!data)return NextResponse.json({error:"訂單已註記回傳、未付款或已取消，請重新整理"},{status:409});
+    if(!data){
+      const {data:existing,error:readError}=await adminSupabase().from("bookings").select("payment_status,status,consultation_result_manual_at,consultation_result_returned_at,consultation_result_detected_at").eq("booking_no",bookingNo).maybeSingle();
+      if(readError)return NextResponse.json({error:readError.message},{status:500});
+      if(existing?.payment_status==="paid"&&!['cancelled','canceled','expired','refunded'].includes(existing.status)&&(existing.consultation_result_manual_at||existing.consultation_result_returned_at||existing.consultation_result_detected_at))return NextResponse.json({ok:true,alreadyReturned:true,manualAt:existing.consultation_result_manual_at,returnedAt:existing.consultation_result_returned_at,detectedAt:existing.consultation_result_detected_at});
+      return NextResponse.json({error:"訂單未付款、已取消或不存在，請重新整理"},{status:409});
+    }
     return NextResponse.json({ok:true,manualAt:now});
   }
   if(action === "mark_manual_submission") {

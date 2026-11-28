@@ -292,6 +292,7 @@ async function formatDocumentAfterCreation(documentId: string, token: string) {
     },
   }];
 
+  requests.push(...consultationTeacherStyleRequests(document));
   // Apps Script 建立完整內文後，才做最後的固定格式覆蓋。
   const bodyRuns: Array<{ text: string; start: number; end: number }> = [];
   for (const block of document.body?.content || []) {
@@ -373,6 +374,22 @@ async function formatDocumentAfterCreation(documentId: string, token: string) {
 
 // 既有文件在寫入諮詢回答後也重新套用標題格式，避免 Google 文件延續舊格式，
 // 尤其確保「30分鐘」最後的「鐘」仍為玫紅色、粗體、20 PT。
+export function consultationTeacherStyleRequests(document:any){
+ const {plain,documentIndexAt}=indexedDocumentText(document),requests:any[]=[];let offset=0,answer=false;
+ const fieldLabels=new Set<string>();const readLabels=(blocks:any[])=>{for(const block of blocks){const label=(block.paragraph?.elements||[]).filter((e:any)=>{const style=e.textRun?.textStyle,rgb=style?.foregroundColor?.color?.rgbColor;return style?.bold&&rgb&&Math.abs((rgb.red||0)-107/255)<.01&&Math.abs((rgb.green||0)-59/255)<.01&&Math.abs((rgb.blue||0)-36/255)<.01;}).map((e:any)=>e.textRun.content).join('').trim();if(label)fieldLabels.add(label);for(const row of block.table?.tableRows||[])for(const cell of row.tableCells||[])readLabels(cell.content||[]);}};readLabels(document.body?.content||[]);
+ const style=(start:number,end:number)=>{if(end<=start)return;requests.push({updateTextStyle:{range:{startIndex:documentIndexAt(start),endIndex:documentIndexAt(end)},textStyle:{bold:false,fontSize:{magnitude:12,unit:"PT"},foregroundColor:{color:{rgbColor:{red:26/255,green:89/255,blue:204/255}}}},fields:"bold,fontSize,foregroundColor"}});};
+ for(const line of plain.split("\n")){
+  const text=line.trim(),end=Math.min(offset+line.length+1,Math.max(0,plain.length-1));
+  if(fieldLabels.has(text)||/^(?:項目\s*\d+|Q\d+\s*[:：]|備註[:：]|您好|姓名[:：]|農曆生日[:：]|居住地址[:：])/.test(text)||/^[^【《\n]+【[^】]+】$/.test(text))answer=false;
+  if(/^[【《](?:前前前世|前前世|前世|綜觀今生|兩人相處建議|整體建議|健康建議|流年運勢|外靈干擾|過世親人|過世寵物|嬰靈)[】》]$/.test(text)){answer=true;const trailing=line.length-line.trimEnd().length;if(trailing)style(offset+line.length-trailing,end);}
+  else if(/^(?:A\d+|阿嫂回覆)\s*[:：]/.test(text)){answer=!/^阿嫂回覆/.test(text);style(offset,end);}
+  else if(!text||answer)style(offset,end);
+  if(/^Q\d+\s*[:：]/.test(text)){const trailing=line.length-line.trimEnd().length;style(offset+line.length-trailing,end);}
+  offset+=line.length+1;
+ }
+ return requests;
+}
+
 export async function refreshConsultationDocumentFormatting(documentId: string) {
   const token = await accessToken();
   await formatDocumentAfterCreation(documentId, token);
@@ -1166,12 +1183,43 @@ export async function upsertQuickConsultationSectionReplies(documentId:string,an
   await google(`https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}:batchUpdate`,token,{method:"POST",body:JSON.stringify({requests})});
 }
 
+export type PastLifeStoryEntry={itemCode:string;profileName:string;targetName:string;story?:string};
+export function pastLifeStoryAreas(document:any,entries:PastLifeStoryEntry[]){
+ const {plain,documentIndexAt}=indexedDocumentText(document),markers=Array.from(plain.matchAll(/項目\s*\d+\s*[（(]共\s*\d+\s*個項目[）)]/g));
+ const pages=markers.map((m,i)=>({start:m.index||0,end:markers[i+1]?.index??plain.length,text:plain.slice(m.index||0,markers[i+1]?.index??plain.length)}));
+ return entries.map(entry=>{
+  const name=String(entry.targetName||entry.profileName||"").trim();if(!name)throw Error("缺少前世故事對象，未寫入");
+  const candidates=pages.filter(page=>{const names=Array.from(page.text.matchAll(/^[ \t]*([^\n【《]+)【前世(?:因果)?】[ \t\u00a0\u3000]*$/gm),m=>m[1].trim());return names.includes(name)&&(entry.itemCode==='past-life-relationship'?page.text.includes('與他人前世關係'):!page.text.includes('與他人前世關係'));});
+  if(candidates.length!==1)throw Error(`無法唯一核對${name}的前世故事頁，請確認文件姓名與項目，未寫入`);
+  const page=candidates[0],greeting=page.text.indexOf('您好，以下是您的諮詢結果'),base=greeting<0?0:greeting,body=page.text.slice(base);
+  const start=/(?:^|\n)[ \t]*[【《](前前前世|前前世|前世)[】》][^\n]*\n/.exec(body),end=/(?:^|\n)[ \t]*[【《]綜觀今生[】》]/.exec(body);
+  if(!start||!end||end.index<=start.index)throw Error(`找不到${name}的完整故事區與綜觀今生界線，未寫入`);
+  const from=page.start+base+start.index+(start[0].startsWith('\n')?1:0),to=page.start+base+end.index;
+  const current=plain.slice(from,to).trim(),story=String(entry.story||'').trim();
+  const count=(text:string)=>Array.from(text.matchAll(/^[ \t]*[【《](前前前世|前前世|前世)[】》]/gm)).length;
+  if(story&&count(current)>1&&count(story)!==count(current))throw Error("此項包含多世故事，請保留每一世的標題與內容，未寫入");
+  const first=current.split('\n')[0];const value=story&&count(story)===0?first+'\n'+story:story;
+  return {current,value,startIndex:documentIndexAt(from),endIndex:documentIndexAt(to)};
+ });
+}
+export async function getPastLifeStory(documentId:string,entry:PastLifeStoryEntry){
+ const token=await accessToken(),document=await google(`https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}`,token);
+ return pastLifeStoryAreas(document,[entry])[0].current;
+}
+export async function upsertPastLifeStories(documentId:string,entries:PastLifeStoryEntry[]){
+ if(!entries.length)return;const token=await accessToken(),document=await google(`https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}`,token);
+ const areas=pastLifeStoryAreas(document,entries).filter(area=>area.value&&area.value!==area.current).sort((a,b)=>b.startIndex-a.startIndex),requests:any[]=[];
+ for(let i=1;i<areas.length;i++)if(areas[i].endIndex>areas[i-1].startIndex)throw Error("故事寫入範圍重複，未寫入");
+ for(const area of areas){if(area.endIndex>area.startIndex)requests.push({deleteContentRange:{range:{startIndex:area.startIndex,endIndex:area.endIndex}}});requests.push({insertText:{location:{index:area.startIndex},text:area.value+'\n'}});let offset=0;for(const line of (area.value+'\n').split('\n')){if(line){const heading=/^[【《](前前前世|前前世|前世)[】》]$/.test(line.trim());requests.push({updateTextStyle:{range:{startIndex:area.startIndex+offset,endIndex:area.startIndex+offset+line.length},textStyle:{bold:heading,fontSize:{magnitude:heading?10.5:12,unit:'PT'},foregroundColor:{color:{rgbColor:heading?{red:0,green:0,blue:0}:{red:26/255,green:89/255,blue:204/255}}}},fields:'bold,fontSize,foregroundColor'}});}offset+=line.length+1;}}
+ if(requests.length)await google(`https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}:batchUpdate`,token,{method:'POST',body:JSON.stringify({requests,...(document.revisionId?{writeControl:{requiredRevisionId:document.revisionId}}:{})})});
+}
+
 export async function upsertPastLifeOverviewReplies(documentId:string,answers:{answer:string;itemCode:string;targetName:string;profileName:string}[]) {
   const values=answers.map(entry=>{
     const normalized=normalizeConsultationReturnText(entry.answer).replace(/\u2060/g,"");
     const extract=(heading:string)=>{
       const markers=[`【${heading}】`,`《${heading}》`,`＊${heading}`,`*${heading}`],marker=markers.find(value=>normalized.includes(value))||"",markerIndex=marker?normalized.indexOf(marker):-1;
-      if(markerIndex<0)return heading==="綜觀今生"?normalized:"";
+      if(markerIndex<0)return heading==="綜觀今生"&&!/[【《]兩人相處建議[】》]/.test(normalized)?normalized:"";
       const contentStart=markerIndex+marker.length;
       const remaining=normalized.slice(contentStart).replace(/^\s*\n?/,"");
       const nextHeading=remaining.search(/\n(?:[【《][^】》]+[】》]|[＊*][^\n]+)/);
@@ -1189,10 +1237,11 @@ export async function upsertPastLifeOverviewReplies(documentId:string,answers:{a
   const slots:any[]=[];
   for(const [entryIndex,entry] of values.entries()){
     if(!entry.overview&&!entry.advice)continue;
-    const page=pages.find(candidate=>entry.itemCode==="past-life-relationship"
-      ? candidate.text.includes("前世因果（與他人前世關係）")&&candidate.text.includes(entry.targetName)
-      : candidate.text.includes("前世因果（個人）")) || pages[entryIndex];
-    if(!page)continue;
+    const expectedName=String(entry.targetName||entry.profileName||'').trim();
+    const matchingPages=pages.filter(candidate=>entry.itemCode==='past-life-relationship'?candidate.text.includes('與他人前世關係'):candidate.text.includes('前世因果（個人）'))
+      .filter(candidate=>!expectedName||Array.from(candidate.text.matchAll(/^[ \t]*([^\n【《]+)【前世(?:因果)?】[ \t\u00a0\u3000]*$/gm),match=>match[1].trim()).includes(expectedName));
+    if(matchingPages.length!==1)throw Error(`無法唯一核對${expectedName||'此項目'}的綜觀今生頁面，未寫入`);
+    const page=matchingPages[0];
     for(const [heading,key] of [["綜觀今生","overview"],["兩人相處建議","advice"]] as const){
       const value=entry[key];
       if(!value)continue;

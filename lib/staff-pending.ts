@@ -1,7 +1,7 @@
 import { parseTaipeiDateTime, taipeiDateKey } from "./taipei-time";
 
 const DAY = 86400000;
-export type PendingKind = "video" | "text" | "result" | "newborn" | "payment";
+export type PendingKind = "video" | "text" | "result" | "newborn" | "payment" | "special";
 export type PendingEntry = { booking: any; kind: PendingKind; dueAt: number };
 const instant = (value: unknown) => value ? parseTaipeiDateTime(String(value)).getTime() : NaN;
 export function resultReturnedAt(booking: any): string | null {
@@ -22,6 +22,7 @@ export function isNewbornNaming(booking: any): boolean {
 export function pendingBookings(bookings: any[], now = Date.now()): PendingEntry[] {
   const entries: PendingEntry[] = [];
   for (const booking of bookings) {
+    if(booking.special_note?.pending&&String(booking.special_note.content||'').trim()){entries.push({booking,kind:"special",dueAt:instant(booking.special_note.updated_at)||now});continue;}
     if (isStaffTestBooking(booking) || ["cancelled", "canceled", "expired", "refunded"].includes(booking.status)) continue;
     if (booking.transfer_status === "reported" && booking.payment_status !== "paid" && booking.payment_status !== "refunded") {
       const reported=instant(booking.transfer_reported_at || booking.created_at);
@@ -60,4 +61,13 @@ export function currentDocumentIds(booking: any): string[] {
   return [...new Set<string>((booking.booking_details || []).map((detail: any) =>
     String(detail.google_document_id || String(detail.google_document_url || "").match(/\/document\/d\/([\w-]+)/)?.[1] || ""),
   ).filter(Boolean))];
+}
+
+/** A delayed GET must not erase a confirmed return, unless the document changed. */
+export function mergeReturnedBookings(current:any[],incoming:any[]){
+ const previous=new Map(current.map(row=>[row.id||row.booking_no,row]));
+ return incoming.map(row=>{const old=previous.get(row.id||row.booking_no);if(!old)return row;
+  const next={...row};if((old.special_note?.revision||0)>(row.special_note?.revision||0))next.special_note=old.special_note;
+  if(JSON.stringify(currentDocumentIds(old).sort())!==JSON.stringify(currentDocumentIds(row).sort()))return next;for(const field of ['consultation_result_returned_at','consultation_result_manual_at','consultation_result_detected_at'])if(!next[field]&&old[field])next[field]=old[field];return next;
+ });
 }

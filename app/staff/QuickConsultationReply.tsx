@@ -1,4 +1,6 @@
 "use client";
+import PastLifeStudio from "./PastLifeStudio";
+import {mergePastLifeAdvice,type PastLifeDraft} from "@/lib/past-life-draft";
 import {useWritingDraft} from "./useWritingDraft";
 import AnnualFortuneEditor from "./AnnualFortuneEditor";
 import AiAnswerChoices from "./AiAnswerChoices";
@@ -83,6 +85,7 @@ type Draft = {
   completed?: boolean;
 };
 type SectionDraft = {
+  pastLife?: PastLifeDraft;
   annualState?: AnnualState;
   annualDirtyAges?: number[];
   optionIds: string[];
@@ -1285,6 +1288,7 @@ export default function QuickConsultationReply({
       if(!writingDraft.canProceed())throw Error("草稿尚未安全儲存，請先處理存稿提示再寫入文件");
       await post({
         mode: "write",
+        pastLifeStories:Object.fromEntries(Object.entries(sectionDrafts).filter(([,row])=>row.pastLife?.story?.trim()).map(([key,row])=>[key,row.pastLife!.story])),
         questionReplies: drafts,
         manualReplies: Object.entries(manualSectionReplies).flatMap(([entryKey, value]) => {
           const answer = value.trim();
@@ -1341,7 +1345,7 @@ export default function QuickConsultationReply({
   const hasAnswer =
       Object.values(drafts).some((r) => r.answer?.trim()) ||
       Object.values(sectionDrafts).some((r) => r.answer?.trim()) ||
-      Object.values(manualSectionReplies).some((value) => value.trim()),
+      Object.values(manualSectionReplies).some((value) => value.trim())||Object.values(sectionDrafts).some(row=>row.pastLife?.story?.trim()),
     hasPending = Object.values(sectionDrafts).some(
       (r) => r.optionIds?.length && !r.answer?.trim(),
     ),
@@ -1510,13 +1514,20 @@ export default function QuickConsultationReply({
           </div>
         ) : (
           data && (
-            <div className="quickReplyBody" inert={!writingDraft.ready}>
+            <div className="quickReplyBody" inert={!writingDraft.ready}><button type="button" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await post({mode:'repair_answer_format'});window.alert('已將可辨識回答區修復為寶藍色12pt；不會改寫用戶問題。');}catch(e){setError(e instanceof Error?e.message:'格式修復失敗');}finally{setBusy(false);}}}>修復回答區格式（寶藍色12pt）</button>
               {sections.length > 0 && questionGroups.length > 0 && (
                 <nav className="quickReplySectionTabs" aria-label="回覆模式">
                   <button type="button" className={view === "section" ? "selected" : ""} onClick={() => pickTarget("section", activeSection)}>項目快速回覆</button>
                   <button type="button" className={view === "question" ? "selected" : ""} onClick={() => pickTarget("question", activeQuestion)}>客人問題快速回覆</button>
                 </nav>
               )}
+              {writingDraft.ready&&view==="section"&&section?.itemCode.startsWith("past-life-")&&<PastLifeStudio key={`past:${section.slotIndex}:${section.profileName}:${section.targetName}`} scope={`${section.slotIndex}:${section.profileName}:${section.targetName}`} value={sectionDraft.pastLife}
+                questionAnswers={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.answer]))} relationship={section.itemCode==='past-life-relationship'} questions={data.questions.filter(q=>q.itemCode===section.itemCode&&q.profileName===section.profileName)}
+                generate={body=>post({...body,sectionSlotIndex:section.slotIndex})}
+                onChange={patch=>{setSectionDrafts(current=>{const old=current[sectionKey]||{optionIds:[],phraseIds:[],answer:'',completed:false};return {...current,[sectionKey]:{...old,pastLife:{fields:{era:'',gender:'',identity:'',marriage:'',children:'',personality:'',hasEvents:'',events:''},story:'',...old.pastLife,...patch}}};});setWritten(false);}}
+                onChoose={(key,text)=>{if(key.startsWith('q:')){const index=key.slice(2);setDrafts(current=>({...current,[index]:{...(current[index]||{selections:{},phraseIds:[]}),answer:text,completed:true}}));}
+                  else setSectionDrafts(current=>{const old=current[sectionKey]||sectionDraft,answer=old.answer||'';return {...current,[sectionKey]:{...old,answer:mergePastLifeAdvice(answer,key,text),completed:true}};});setWritten(false);}}
+              />}
               {data.previousSummaries?.length > 0 && (
                 <section className="quickReplyPreviousSummary">
                   <h3>最近一次諮詢摘要</h3>

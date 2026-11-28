@@ -1,0 +1,11 @@
+"use client";
+import {useState} from "react";
+export function SpecialNoteButton({booking,onClick}:{booking:any;onClick:()=>void}){
+ const hasNote=Boolean(booking.special_note?.content?.trim()),pending=Boolean(booking.special_note?.pending);
+ return <button type="button" className={`bookingSpecialIcon${hasNote?' hasNote':''}${pending?' isPending':''}`} title={hasNote?'編輯特殊情況備註':'新增特殊情況備註'} aria-label={hasNote?'編輯特殊情況備註':'新增特殊情況備註'} onClick={onClick}><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.4 1.1 6.3L12 17.3l-5.6 3 1.1-6.3L3 9.6l6.2-.9Z" fill={hasNote?'currentColor':'none'} stroke="currentColor" strokeWidth="1.5"/>{pending&&<circle cx="21" cy="3" r="2.4" fill="currentColor"/>}</svg></button>;
+}
+export default function SpecialNoteDialog({booking,onClose,onSaved}:{booking:any;onClose:()=>void;onSaved:(note:any)=>void}){
+ const [content,setContent]=useState(booking.special_note?.content||''),[pending,setPending]=useState(Boolean(booking.special_note?.pending)),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ async function save(){if(busy)return;setBusy(true);setError('');try{const r=await fetch('/api/staff/special-note',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({bookingNo:booking.booking_no,content,pending,revision:booking.special_note?.revision||0})}),j=await r.json();if(!r.ok)throw Error(j.error||'儲存失敗');onSaved(j.note);}catch(e){setError(e instanceof Error?e.message:'儲存失敗，請重試');}finally{setBusy(false);}}
+ return <div className="modalBackdrop priorityModal specialNoteBackdrop"><div className="modal specialNoteDialog" role="dialog" aria-modal="true" aria-labelledby="specialNoteTitle"><h2 id="specialNoteTitle">特殊情況備註</h2><p>{booking.booking_no}</p><label>備註內容<textarea value={content} maxLength={5000} onChange={e=>setContent(e.target.value)} disabled={busy} autoFocus/></label><label className="specialNotePendingChoice"><input type="checkbox" checked={pending} onChange={e=>setPending(e.target.checked)} disabled={busy||!content.trim()}/>加入待處理「特殊事件」</label><small>取消勾選會移出特殊事件，備註仍保留。清空內容再儲存則取消備註。</small>{error&&<p role="alert">{error}</p>}<div><button disabled={busy} onClick={()=>void save()}>{busy?'儲存中…':'儲存'}</button><button disabled={busy} onClick={onClose}>取消</button></div></div></div>;
+}

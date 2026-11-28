@@ -1,3 +1,4 @@
+import {generatePastLifeChoices} from "@/lib/past-life-ai";
 import {parseAnnual,annualAges,annualText} from "@/lib/annual-fortune";
 import { generateQuestionChoices } from "@/lib/ai-question-choices";
 import { NextRequest, NextResponse } from "next/server";
@@ -9,6 +10,8 @@ import {
 } from "@/lib/quick-reply-token";
 import { adminSupabase } from "@/lib/supabase";
 import {
+  getPastLifeStory,
+  upsertPastLifeStories,
   getQuickReplyQuestionSlots,
   getQuickReplySectionSlots,
   getExternalConsultationReply,
@@ -1766,6 +1769,7 @@ async function context(bookingNo: string, requestedDocumentId = "", externalItem
       return [
         String(slot.slotIndex),
         {
+          pastLife:existing.pastLife,
           optionIds,
           phraseIds: contaminated
             ? []
@@ -1867,6 +1871,19 @@ export async function POST(request: NextRequest) {
         { error: "連結驗證失敗，請重新從 Google 諮詢單開啟" },
         { status: 401 },
       );
+    if(body.mode==="repair_answer_format"){await refreshConsultationDocumentFormatting(data.documentDetail.google_document_id);return NextResponse.json({ok:true});}
+    if(body.mode==="past_life_source"||body.mode==="past_life_ai"){
+      const slot=data.sectionSlots.find((row:any)=>row.slotIndex===Number(body.sectionSlotIndex)&&String(row.itemCode||'').startsWith('past-life-'));
+      if(!slot||data.external)return NextResponse.json({error:"請從這筆預約的前世因果項目開啟"},{status:400});
+      const scope={itemCode:slot.itemCode,profileName:slot.profileName,targetName:slot.targetName||""};
+      if(body.mode==="past_life_source")return NextResponse.json({ok:true,story:await getPastLifeStory(data.documentDetail.google_document_id,scope)});
+      const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events'].map(key=>[key,String(body.fields?.[key]||'').slice(0,1000)]));
+      const story=String(body.story||'');if(story.length>16000)throw Error("故事過長，請先分段整理");
+      if(body.task==='story'&&Array.from(story.matchAll(/^[ \t]*[【《](前前前世|前前世|前世)[】》]/gm)).length>1)throw Error("此項有多世故事，請在完整故事框保留各世內容；可依完整故事產生問題回覆與今生建議。");
+      const questions=data.questionSlots.filter((q:any)=>q.itemCode===slot.itemCode&&q.profileName===slot.profileName&&(!q.targetName||q.targetName===slot.targetName)).map((q:any)=>({slotIndex:q.slotIndex,question:String(q.question||'').slice(0,2500)}));
+      if(body.task==='replies'&&questions.length&&data.sectionSlots.some((other:any)=>other.slotIndex!==slot.slotIndex&&other.itemCode===slot.itemCode&&other.profileName===slot.profileName&&other.targetName!==slot.targetName))throw Error("這份文件有多位同名或共用問題的對象，請先核對各題對應對象，避免產生錯人的回答。");
+      return NextResponse.json({ok:true,...await generatePastLifeChoices({task:String(body.task||''),field:String(body.field||''),fields,story,...scope,relationship:slot.itemCode==='past-life-relationship',questions})});
+    }
     if(body.mode === "write_annual"){
       const slot=data.sectionSlots.find((entry:any)=>entry.slotIndex===Number(body.sectionSlotIndex));
       const age=Number(body.age);
@@ -2414,6 +2431,7 @@ export async function POST(request: NextRequest) {
       if (normalizeConsultationReturnText(String(slot.answer || "")) !== answer)
         answers[String(slot.slotIndex)] = answer;
     }
+    const hasStories=Object.values(body.pastLifeStories||{}).some(value=>String(value||'').trim());
     const incomingSections =
         body.sectionReplies && typeof body.sectionReplies === "object"
           ? body.sectionReplies
@@ -2430,8 +2448,9 @@ export async function POST(request: NextRequest) {
     for (const slot of data.sectionSlots) {
       const row = incomingSections[String(slot.slotIndex)] || {},
         answer = normalizeConsultationReturnText(String(row.answer || ""));
-      if (!answer) continue;
+      if (!answer&&!row.pastLife?.story) continue;
       sectionReplies[String(slot.slotIndex)] = {
+        pastLife:slot.itemCode?.startsWith('past-life-')&&row.pastLife?{...row.pastLife,story:String(row.pastLife.story||'').slice(0,16000)}:undefined,
         optionIds: asArray(row.optionIds).map(String),
         phraseIds: asArray(row.phraseIds).map(String),
         answer,
@@ -2441,9 +2460,9 @@ export async function POST(request: NextRequest) {
         spiritualDetail: clean(row.spiritualDetail),
         annualState: slot.sectionLabel === "流年運勢" || slot.label === "流年運勢" ? row.annualState : undefined,
       };
-      sectionAnswers[String(slot.slotIndex)] = answer;
+      if(answer)sectionAnswers[String(slot.slotIndex)] = answer;
     }
-    if (!Object.keys(answers).length && !Object.keys(sectionAnswers).length && !manualReplies.length)
+    if (!Object.keys(answers).length && !Object.keys(sectionAnswers).length && !manualReplies.length && !hasStories)
       return NextResponse.json(
         { error: "至少要完成一個回答" },
         { status: 400 },
@@ -2515,6 +2534,8 @@ export async function POST(request: NextRequest) {
     if (data.external) {
       await upsertExternalConsultationSectionReplies(data.documentDetail.google_document_id, sectionAnswers);
     }
+    const storyEntries=data.sectionSlots.filter((slot:any)=>String(slot.itemCode||'').startsWith('past-life-')&&String(body.pastLifeStories?.[String(slot.slotIndex)]||'').trim()).map((slot:any)=>({itemCode:slot.itemCode,profileName:slot.profileName,targetName:slot.targetName||'',story:String(body.pastLifeStories[String(slot.slotIndex)]).slice(0,16000)}));
+    if(storyEntries.length)await upsertPastLifeStories(data.documentDetail.google_document_id,storyEntries);
     const pastLifeOverviewAnswers = data.external ? [] : data.sectionSlots
       .filter((slot: any) => slot.itemCode.startsWith("past-life-"))
       .map((slot: any) => ({

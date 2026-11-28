@@ -13,11 +13,12 @@ export function ResultReturnStatus({ booking, warning, onManual, busy }: { booki
   return <div className={`resultReturnStatus ${value ? "done" : "waiting"}`}>
     <strong>{value ? booking.consultation_result_manual_at && !booking.consultation_result_returned_at ? "已手動回傳諮詢結果" : "已回傳" : warning ? "待確認" : "尚未回傳"}</strong>
     {value ? <><time dateTime={value}>{format(value)}</time><small>{booking.consultation_result_returned_at ? "系統發送時間" : booking.consultation_result_manual_at ? "手動註記時間" : "資料夾首次偵測時間"}</small></> : warning ? <small>資料夾暫時無法確認</small> : <small>尚無回傳紀錄</small>}
-    {!value && onManual && booking.payment_status === "paid" && !["cancelled","canceled","expired","refunded"].includes(booking.status) && <button type="button" disabled={busy} onClick={() => onManual(booking)}>{busy ? "儲存中…" : "已手動回傳諮詢結果"}</button>}
+    {!value && onManual && booking.payment_status === "paid" && !["cancelled","canceled","expired","refunded"].includes(booking.status) && <button type="button" disabled={busy} onClick={() => onManual(booking)}>{busy ? "儲存中…" : "標記結果已回傳"}</button>}
   </div>;
 }
 
 const categories: { kind: PendingKind; title: string; description: string }[] = [
+  { kind: "special", title: "特殊事件", description: "已加入待處理的特殊情況；點星星可查看、編輯或取消待處理，備註仍保留。" },
   { kind: "payment", title: "待核帳", description: "用戶已回報轉帳、尚未確認入帳的訂單。點選核帳查看轉帳資料。" },
   { kind: "video", title: "視訊待補資料", description: "視訊日前 7 天起仍未收到資料；已過視訊時間的未處理訂單也會保留。" },
   { kind: "text", title: "文字待補資料", description: "付款隔天中午 12:00 起，仍未收到問事資料。" },
@@ -50,13 +51,13 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
         {booking.customers?.line_picture_url && <img src={booking.customers.line_picture_url} alt=""/>}
         <span>{[booking.customers?.line_display_name, booking.customers?.full_name].filter(Boolean).join("｜") || "未填姓名"}</span>
       </button>
-      <div className="pendingWorkTiming"><b className={kind === "result" ? "pendingWorkDays" : undefined}>{kind === "payment" ? `待核帳｜末五碼 ${booking.transfer_account_last5 || "未填"}` : kind === "video" ? `視訊時間：${format(booking.slot_start)}` : kind === "text" ? `付款時間：${format(booking.paid_at)}` : kind === "newborn" ? `付款時間：${format(booking.paid_at || booking.created_at)}` : `收到資料後第 ${Math.max(0, Math.floor((now - parseTaipeiDateTime(booking.data_submitted_at).getTime()) / 86400000))} 天`}</b>
+      <div className="pendingWorkTiming"><b className={kind === "result" ? "pendingWorkDays" : undefined}>{kind === "special" ? "特殊情況待處理" : kind === "payment" ? `待核帳｜末五碼 ${booking.transfer_account_last5 || "未填"}` : kind === "video" ? `視訊時間：${format(booking.slot_start)}` : kind === "text" ? `付款時間：${format(booking.paid_at)}` : kind === "newborn" ? `付款時間：${format(booking.paid_at || booking.created_at)}` : `收到資料後第 ${Math.max(0, Math.floor((now - parseTaipeiDateTime(booking.data_submitted_at).getTime()) / 86400000))} 天`}</b>
         {kind === "payment" && <span>回報金額：NT$ {Number(booking.transfer_amount || 0).toLocaleString("zh-TW")}</span>}
         {kind !== "result" && <span>列入待處理：{format(dueAt)}</span>}
         {kind === "video" && parseTaipeiDateTime(booking.slot_start).getTime() < now && <em>已過視訊時間，仍待補資料</em>}</div>
       <div className="pendingWorkSubmission">{submissionStatus(booking)}</div>
       <div className="pendingWorkOrder"><small>{booking.booking_no}</small></div>
-      <div className="pendingWorkActions">{kind === "payment" ? <button type="button" onClick={() => onPayment(booking)}>核帳／查看轉帳資料</button> : kind === "result" || kind === "newborn" ? <>{documentActions(booking)}<button type="button" disabled={manualBusy} onClick={() => onManualResult(booking)}>已手動回傳諮詢結果</button></> : <span>—</span>}</div>
+      <div className="pendingWorkActions">{kind === "special" ? <><p className="pendingSpecialPreview">{booking.special_note?.content}</p>{documentActions(booking)}</> : kind === "payment" ? <button type="button" onClick={() => onPayment(booking)}>核帳／查看轉帳資料</button> : kind === "result" || kind === "newborn" ? <>{documentActions(booking)}<button type="button" disabled={manualBusy} onClick={() => onManualResult(booking)}>標記結果已回傳</button></> : <span>—</span>}</div>
     </article>)}</div>
     {!entries.length && <p className="pendingWorkEmpty">{loading ? "正在更新訂單與回傳狀態…" : "此類目前沒有待處理訂單"}</p>}
   </section>;

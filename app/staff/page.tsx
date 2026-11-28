@@ -1,13 +1,15 @@
 "use client";
+import {mergeReturnedBookings} from "@/lib/staff-pending";
 import {revenueBookingEligible} from "@/lib/monthly-revenue";
 import MonthlyRevenue from "./MonthlyRevenue";
 import TextCapacityBadge from "./TextCapacityBadge";
+import SpecialNoteDialog,{SpecialNoteButton} from "./SpecialNote";
 import SubmissionStatus from "./SubmissionStatus";
 import PendingWork, { ResultReturnStatus } from "./PendingWork";
 
 import { taipeiDateKey, taipeiDateTimeInput, taipeiYear } from "@/lib/taipei-time";
 import { paymentProviderLabel } from "@/lib/payment-label";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import StaffAnswerEditorV2 from "./StaffAnswerEditorV2";
 import QuickConsultationReply from "./QuickConsultationReply";
 const key = (v: string) =>
@@ -129,6 +131,8 @@ const videoDateTimeText = (value: string) => {
   return `${part("month")}/${part("day")}(${weekday})${period}${part("hour").padStart(2, "0")}:${part("minute")}`;
 };
 export default function Staff() {
+  const loadSequence=useRef(0);
+  const [specialNoteTarget,setSpecialNoteTarget]=useState<any>(null);
   const [password, setPassword] = useState(""),
     [submissionActions,setSubmissionActions]=useState<any>(null),
     [submissionBusy,setSubmissionBusy]=useState(false),
@@ -303,12 +307,13 @@ export default function Staff() {
     setDocumentLinkEdit(null);setDocumentLinkValue("");await load();alert("諮詢單連結已更新");
   }
   function documentActions(x:any,showNumber=showDocumentNumber,showReply=true){
-    if(!isComplete(x))return <span className="sheetPending">—</span>;
+    const noteButton=<SpecialNoteButton booking={x} onClick={()=>setSpecialNoteTarget(x)}/>;
+    if(!isComplete(x))return <span className="consultationSheetLinks"><span className="sheetPending">—</span>{noteButton}</span>;
     const links=sheetLinks(x),busy=generatingDocument===x.booking_no;
     return <span className="consultationSheetLinks">
       <button className="consultationSheetLink documentGenerateButton" disabled={busy} onClick={()=>links.length&&asArray(x.data_submissions).length>1?setDocumentVersionPicker(x):links.length?setDocumentRebuild(x):generateDocument(x)} title={links.length?"重新建立諮詢單":"建立諮詢單"} aria-label={links.length?"重新建立諮詢單":"建立諮詢單"}>{busy?"…":"📄"}</button>
       <button className="consultationSheetLink documentRelinkButton" onClick={()=>{setDocumentLinkEdit(x);setDocumentLinkValue(links[0]?.consultation_url||"")}} title="更改為現有 Google 文件連結" aria-label="更改諮詢單連結">🔄</button>
-      {showReply&&links[0]?.google_document_id&&<button className="quickReplyLaunch" onClick={()=>setQuickReplyTarget({bookingNo:x.booking_no,documentId:links[0].google_document_id})} title="使用固定句庫建立諮詢回覆">✦ 回覆</button>}
+      {noteButton}
       {links.map((detail:any)=><a key={detail.id} className="consultationSheetLink consultationDocumentLink" href={detail.consultation_url} target="_blank" rel="noreferrer" title={`開啟：${detail.item_title}`} aria-label={`開啟${detail.item_title}諮詢單`}>🔗{showNumber&&<small>{consultationNumberFor(x)}</small>}</a>)}
     </span>
   }
@@ -348,7 +353,8 @@ export default function Staff() {
     try {
       const response=await staffPost({action:"mark_manual_result",bookingNo:booking.booking_no}),result=await response.json();
       if(!response.ok)throw Error(result.error||"更新失敗");
-      setRows(current=>current.map(row=>row.id===booking.id?{...row,consultation_result_manual_at:result.manualAt}:row));
+      loadSequence.current++;
+      setRows(current=>current.map(row=>row.id===booking.id||row.booking_no===booking.booking_no?{...row,consultation_result_manual_at:result.manualAt||row.consultation_result_manual_at,consultation_result_returned_at:result.returnedAt||row.consultation_result_returned_at,consultation_result_detected_at:result.detectedAt||row.consultation_result_detected_at}:row));
       await load();
     } catch(error){alert(error instanceof Error?error.message:"更新失敗");}
     finally{setManualResultBusy(false);}
@@ -357,13 +363,15 @@ export default function Staff() {
     return <SubmissionStatus booking={booking} onView={openReturnedData} onMissing={setSubmissionActions}/>;
   }
   async function load() {
+    const sequence=++loadSequence.current;
     setBookingsLoading(true);
     try {
       const r = await fetch("/api/staff/bookings", { cache: "no-store" }), j = await r.json();
-      if(r.ok){setError("");setRows(j.bookings);setResultSyncWarning(j.resultSyncWarning||"");setManualCustomers(j.customers||[]);setCustomerProfiles(j.consultationProfiles||[]);setPaymentSettings(j.paymentSettings||null);setBankAccounts(j.bankAccounts||[])}
+      if(sequence!==loadSequence.current)return;
+      if(r.ok){setError("");setRows(current=>mergeReturnedBookings(current,j.bookings));setResultSyncWarning(j.resultSyncWarning||"");setManualCustomers(j.customers||[]);setCustomerProfiles(j.consultationProfiles||[]);setPaymentSettings(j.paymentSettings||null);setBankAccounts(j.bankAccounts||[])}
       else {setError(j.error);setResultSyncWarning("訂單更新失敗，目前顯示上次載入資料");}
-    } catch {setError("訂單讀取失敗，請稍後重新整理");setResultSyncWarning("訂單更新失敗，目前顯示上次載入資料");}
-    finally {setBookingsLoading(false);}
+    } catch {if(sequence!==loadSequence.current)return;setError("訂單讀取失敗，請稍後重新整理");setResultSyncWarning("訂單更新失敗，目前顯示上次載入資料");}
+    finally {if(sequence===loadSequence.current)setBookingsLoading(false);}
   }
   useEffect(()=>{
     const media=window.matchMedia("(max-width:760px)");
@@ -371,6 +379,7 @@ export default function Staff() {
     update();media.addEventListener("change",update);return()=>media.removeEventListener("change",update);
   },[]);
   useEffect(()=>setVideoPage(1),[videoStatusFilter,videoDataFilter,videoSortBy,videoCustomerSearch,videoBookingSearch,videoDateFrom,videoDateTo,selectedDate,showUpcomingVideo,showNewVideo]);
+  useEffect(()=>{const refresh=()=>{if(document.visibilityState==="visible")void load();};window.addEventListener("focus",refresh);window.addEventListener("rsao-consultation-returned",refresh);return()=>{window.removeEventListener("focus",refresh);window.removeEventListener("rsao-consultation-returned",refresh);};},[]);
   useEffect(() => {
     const saved=localStorage.getItem("lin_a_sao_staff_password");if(saved){setPassword(saved);setRememberPassword(true)}
     const savedSort=localStorage.getItem("lin_a_sao_staff_paid_sort");if(savedSort==="paid_asc"||savedSort==="paid_desc")setSortBy(savedSort);
@@ -744,6 +753,7 @@ export default function Staff() {
     );
   return (
     <main className={`staffPage returned-edit-${returnedEditMode}`}>
+      {specialNoteTarget&&<SpecialNoteDialog key={specialNoteTarget.id||specialNoteTarget.booking_no} booking={specialNoteTarget} onClose={()=>setSpecialNoteTarget(null)} onSaved={note=>{loadSequence.current++;setRows(current=>current.map(row=>row.booking_no===specialNoteTarget.booking_no?{...row,special_note:note}:row));setSpecialNoteTarget(null);void load();}}/>}
       {submissionActions&&<div className="modalBackdrop"><div className="modal" role="dialog" aria-modal="true" aria-label="資料回傳操作"><h2>資料回傳</h2><p>{submissionActions.customers?.full_name}・{submissionActions.booking_no}</p><p>若已在 LINE 收到問事資料，請選「已手動回傳」，系統便不再催填。</p><div className="returnedEditActions"><button disabled={submissionBusy} onClick={()=>{const x=submissionActions;setSubmissionActions(null);void remind(x.booking_no,x.customers)}}>發送填寫通知</button><button disabled={submissionBusy} onClick={async()=>{setSubmissionBusy(true);try{const r=await staffPost({action:"mark_manual_submission",bookingNo:submissionActions.booking_no}),data=await r.json();if(!r.ok)throw Error(data.error||"更新失敗");setSubmissionActions(null);await load()}catch(e){alert(e instanceof Error?e.message:"更新失敗")}finally{setSubmissionBusy(false)}}}>已手動回傳</button><button className="cancel" disabled={submissionBusy} onClick={()=>setSubmissionActions(null)}>取消</button></div></div></div>}
       <div className="staffPageHeading"><h1>預約工作後台</h1><div className="staffHeadingActions"><a className="lineAdminButton" href="https://chat.line.biz/U7fdf75a6ae75028c4aa102f6b4ebbc7d/" target="_blank" rel="noreferrer">官方LINE後台</a><a className="videoCalendarButton" href={(()=>{const parts=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Taipei",year:"numeric",month:"numeric",day:"numeric"}).formatToParts(new Date());const year=parts.find((part)=>part.type==="year")?.value||String(taipeiYear());const month=parts.find((part)=>part.type==="month")?.value||String(Number(taipeiDateKey().slice(5,7)));return `https://calendar.google.com/calendar/u/4/r/month/${year}/${Number(month)}/1`;})()} target="_blank" rel="noreferrer" aria-label="開啟本月視訊諮詢 Google 行事曆">視訊諮詢行事曆</a><button className="manualBookingEntry" onClick={()=>setManualOpen(true)}>＋ 手動建立預約</button></div></div>
       {paymentSettings&&<details className="staffPaymentControl"><summary><h2>目前付款方式</h2><strong>{paymentSettings.payment_mode==="bank_transfer"?"銀行轉帳":"藍新金流"}</strong><span><i>展開設定</i><i>收合設定</i></span></summary><div className="staffPaymentControlBody"><div className="paymentModeChoices">{[["bank_transfer","銀行轉帳"],["newebpay","藍新金流"]].map(([value,label])=><button key={value} className={paymentSettings.payment_mode===value?"active":""} onClick={()=>void changePaymentMode(value)}>{label}</button>)}</div><div className="bankAccountManager"><div className="bankAccountManagerTitle"><div><h3>收款帳號管理</h3><p>新增、修改、刪除及切換帳號，均須輸入管理密碼。舊訂單保留原收款資訊。</p></div><button type="button" onClick={()=>{setBankForm({label:"",bank_name:"",bank_code:"",branch_name:"",account_number:"",account_name:"",note:""});setBankEditorOpen(true);}}>＋新增收款帳號</button></div><div className="bankAccountList">{bankAccounts.map(account=><article key={account.id} className={account.id===paymentSettings.bank_account_key?"active":""}><div><b>{account.label}</b>{account.id===paymentSettings.bank_account_key&&<em>目前使用</em>}<p>{account.bank_name}（{account.bank_code}）{account.branch_name?` ${account.branch_name}`:""}　{account.account_number}</p><p>戶名：{account.account_name}</p></div><div><button onClick={()=>void selectBankAccount(account)} disabled={account.id===paymentSettings.bank_account_key}>{account.id===paymentSettings.bank_account_key?"使用中":"切換使用"}</button><button type="button" onClick={()=>{setBankForm({...account});setBankEditorOpen(true);}}>編輯</button><button type="button" disabled={account.id===paymentSettings.bank_account_key} onClick={()=>void deleteBankAccount(account)}>刪除</button></div></article>)}</div></div></div></details>}
