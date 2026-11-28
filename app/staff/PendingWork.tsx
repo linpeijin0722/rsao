@@ -18,12 +18,12 @@ export function ResultReturnStatus({ booking, warning, onManual, busy }: { booki
 }
 
 const categories: { kind: PendingKind; title: string; description: string }[] = [
-  { kind: "special", title: "特殊事件", description: "已加入待處理的特殊情況；點星星可查看、編輯或取消待處理，備註仍保留。" },
   { kind: "payment", title: "待核帳", description: "用戶已回報轉帳、尚未確認入帳的訂單。點選核帳查看轉帳資料。" },
   { kind: "video", title: "視訊待補資料", description: "視訊日前 7 天起仍未收到資料；已過視訊時間的未處理訂單也會保留。" },
   { kind: "text", title: "文字待補資料", description: "付款隔天中午 12:00 起，仍未收到問事資料。" },
   { kind: "result", title: "結果待回傳", description: "收到問事資料已滿 14 天，尚無結果回傳紀錄。手動收件以註記時間起算。" },
   { kind: "newborn", title: "新生兒命名", description: "已付款的新生兒命名訂單；無論是否填寫資料，在結果回傳前都會顯示。" },
+  { kind: "special", title: "特殊事件", description: "已加入待處理的特殊情況；點星星可查看、編輯或取消待處理，備註仍保留。" },
 ];
 export default function PendingWork({ bookings, submissionStatus, onManualResult, manualBusy, onViewUser, onPayment, documentActions, onRefresh, warning, loading }: {
   bookings: any[]; submissionStatus: (booking: any) => ReactNode; onManualResult: (booking: any) => void; manualBusy: boolean;
