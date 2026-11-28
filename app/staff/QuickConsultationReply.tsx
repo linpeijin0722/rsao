@@ -274,7 +274,7 @@ export default function QuickConsultationReply({
   const writingPayload={recoveryDrafts,version:1,documentShape:JSON.stringify({sections:(data?.sections||[]).map(s=>[s.slotIndex,s.itemCode,s.profileName,s.targetName]),questions:(data?.questions||[]).map(q=>[q.slotIndex,q.profileName,q.question])}),view,activeQuestion,activeSection,activeCategory,sectionCategory,locationMode,locationHall,reincarnatedAs,reincarnatedKind,reincarnatedPlace,reincarnatedAge,infantYears,dateResultRows,dateTimeSupplements,partner2Enabled,partner2Selections,romanceAges,divorceAges,customDeity,elementAccentSelections,spiritualDetails,worshipDeities,namingRows,openPanels,drafts,sectionDrafts,manualSectionReplies,activeInfantBySection,resumeField,expandedCards,sectionSelections:sectionSelections.current,deceasedDetails:deceasedDetails.current};
   const writingDraft=useWritingDraft({bookingNo,documentId,scope:`${externalItemCode}:${externalSlotIndex}`,accessToken},writingPayload,Boolean(data)&&!loading,(value)=>{
     if(Array.isArray(value.recoveryDrafts))setRecoveryDrafts(value.recoveryDrafts);
-    if(Object.prototype.hasOwnProperty.call(value,"view"))setView(value.view);
+    if(Object.prototype.hasOwnProperty.call(value,"view"))setView(data?.sections.some(s=>s.itemCode.startsWith("past-life-"))?"section":value.view);
     if(Object.prototype.hasOwnProperty.call(value,"activeQuestion"))setActiveQuestion(value.activeQuestion);
     if(Object.prototype.hasOwnProperty.call(value,"activeSection"))setActiveSection(value.activeSection);
     if(Object.prototype.hasOwnProperty.call(value,"activeCategory"))setActiveCategory(value.activeCategory);
@@ -1519,7 +1519,7 @@ export default function QuickConsultationReply({
         ) : (
           data && (
             <div className="quickReplyBody" inert={!writingDraft.ready}>
-              {sections.length > 0 && questionGroups.length > 0 && (
+              {!sections.some(s=>s.itemCode.startsWith("past-life-")) && sections.length > 0 && questionGroups.length > 0 && (
                 <nav className="quickReplySectionTabs" aria-label="回覆模式">
                   <button type="button" className={view === "section" ? "selected" : ""} onClick={() => pickTarget("section", activeSection)}>項目快速回覆</button>
                   <button type="button" className={view === "question" ? "selected" : ""} onClick={() => pickTarget("question", activeQuestion)}>客人問題快速回覆</button>
@@ -1647,7 +1647,7 @@ export default function QuickConsultationReply({
                             </>}
                           </section>
                         )}
-                      <section className="quickReplyCategoryPicker quickReplySectionCategoryPicker">
+                      {!section.itemCode.startsWith("past-life-")&&<section className="quickReplyCategoryPicker quickReplySectionCategoryPicker">
                         <h3>【{section.label}】常用命理回覆</h3>
                         <p>先選分類，再複選多個答案。</p>
                         <div>
@@ -1671,7 +1671,7 @@ export default function QuickConsultationReply({
                             </button>
                           ))}
                         </div>
-                      </section>
+                      </section>}
                       {sectionTopic?.code === "naming_result" && (
                         <section className="quickReplyNamingPanel">
                           <h3>請填寫六組名字與名字助力</h3>
@@ -1743,7 +1743,7 @@ export default function QuickConsultationReply({
                           </button>
                         </section>
                       )}
-                      {sectionTopic &&
+                      {!section.itemCode.startsWith("past-life-") && sectionTopic &&
                         sectionTopic.code !== "naming_result" && (
                           <section
                             className={`quickReplyOptions quickReplyMultiOptions${sectionTopic.code === "overall" ? " quickReplyOverallOptions" : ""}${section.itemCode === "infant-spirit" && activeInfantIndex < 0 ? " quickReplyInfantCollapsed" : ""}`}
