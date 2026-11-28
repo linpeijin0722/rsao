@@ -1,4 +1,5 @@
 "use client";
+import {recoveryWritingText} from "@/lib/writing-draft-recovery";
 import PastLifeStudio from "./PastLifeStudio";
 import {mergePastLifeAdvice,type PastLifeDraft} from "@/lib/past-life-draft";
 import {useWritingDraft} from "./useWritingDraft";
@@ -269,8 +270,10 @@ export default function QuickConsultationReply({
   }, [bookingNo, documentId, initialAccessToken, externalItemCode, externalSlotIndex]);
   const [resumeField,setResumeField]=useState<number|null>(null),[expandedCards,setExpandedCards]=useState<number[]>([]);
   const writingRoot=useRef<HTMLDivElement|null>(null),restoredFocus=useRef(false);
-  const writingPayload={version:1,documentShape:JSON.stringify({sections:(data?.sections||[]).map(s=>[s.slotIndex,s.itemCode,s.profileName,s.targetName]),questions:(data?.questions||[]).map(q=>[q.slotIndex,q.profileName,q.question])}),view,activeQuestion,activeSection,activeCategory,sectionCategory,locationMode,locationHall,reincarnatedAs,reincarnatedKind,reincarnatedPlace,reincarnatedAge,infantYears,dateResultRows,dateTimeSupplements,partner2Enabled,partner2Selections,romanceAges,divorceAges,customDeity,elementAccentSelections,spiritualDetails,worshipDeities,namingRows,openPanels,drafts,sectionDrafts,manualSectionReplies,activeInfantBySection,resumeField,expandedCards,sectionSelections:sectionSelections.current,deceasedDetails:deceasedDetails.current};
+  const [recoveryDrafts,setRecoveryDrafts]=useState<any[]>([]);
+  const writingPayload={recoveryDrafts,version:1,documentShape:JSON.stringify({sections:(data?.sections||[]).map(s=>[s.slotIndex,s.itemCode,s.profileName,s.targetName]),questions:(data?.questions||[]).map(q=>[q.slotIndex,q.profileName,q.question])}),view,activeQuestion,activeSection,activeCategory,sectionCategory,locationMode,locationHall,reincarnatedAs,reincarnatedKind,reincarnatedPlace,reincarnatedAge,infantYears,dateResultRows,dateTimeSupplements,partner2Enabled,partner2Selections,romanceAges,divorceAges,customDeity,elementAccentSelections,spiritualDetails,worshipDeities,namingRows,openPanels,drafts,sectionDrafts,manualSectionReplies,activeInfantBySection,resumeField,expandedCards,sectionSelections:sectionSelections.current,deceasedDetails:deceasedDetails.current};
   const writingDraft=useWritingDraft({bookingNo,documentId,scope:`${externalItemCode}:${externalSlotIndex}`,accessToken},writingPayload,Boolean(data)&&!loading,(value)=>{
+    if(Array.isArray(value.recoveryDrafts))setRecoveryDrafts(value.recoveryDrafts);
     if(Object.prototype.hasOwnProperty.call(value,"view"))setView(value.view);
     if(Object.prototype.hasOwnProperty.call(value,"activeQuestion"))setActiveQuestion(value.activeQuestion);
     if(Object.prototype.hasOwnProperty.call(value,"activeSection"))setActiveSection(value.activeSection);
@@ -1504,6 +1507,7 @@ export default function QuickConsultationReply({
           {!standalone && <button onClick={()=>void closeWithDraft()}>×</button>}
         </header>
         {data&&<div className="writingDraftStatus" role="status"><strong>{writingDraft.status==='failed'?'草稿讀取／儲存失敗':!writingDraft.ready?'正在恢復草稿…':writingDraft.status==='saving'||writingDraft.status==='pending'?'儲存中…':'✓ 已儲存'}</strong>{writingDraft.problem&&<span>{writingDraft.problem}</span>}{writingDraft.status==='failed'&&!writingDraft.conflict&&<button onClick={()=>void writingDraft.retry()}>重試</button>}</div>}
+        {!!recoveryDrafts.length&&<details className="writingDraftRecovery"><summary>已保留舊稿供核對；可繼續填寫目前題目</summary><p>已恢復能唯一核對的故事與回答。未能對應的內容保留於下方，請核對後複製到正確欄位，不會自動填入新題目。</p><textarea readOnly aria-label="舊草稿內容" value={recoveryWritingText(recoveryDrafts)}/></details>}
         {loading || (data&&!writingDraft.ready&&writingDraft.status!=='failed') ? (
           <div className="quickReplyStatus">正在讀取客人問題與句庫…</div>
         ) : error && !data ? (
@@ -1521,7 +1525,6 @@ export default function QuickConsultationReply({
                   <button type="button" className={view === "question" ? "selected" : ""} onClick={() => pickTarget("question", activeQuestion)}>客人問題快速回覆</button>
                 </nav>
               )}
-              {sections.some(s=>s.itemCode.startsWith('past-life-'))&&<nav className="pastLifeEntryLinks" aria-label="前世故事填寫入口">{sections.map((s,index)=>s.itemCode.startsWith('past-life-')&&<button type="button" key={s.slotIndex} onClick={()=>{pickTarget('section',index);window.requestAnimationFrame(()=>writingRoot.current?.querySelector('.pastLifeStudio')?.scrollIntoView({behavior:'smooth',block:'start'}));}}>填寫前世故事{s.targetName||s.profileName?'｜'+(s.targetName||s.profileName):''}</button>)}</nav>}
               {writingDraft.ready&&view==="section"&&section?.itemCode.startsWith("past-life-")&&<PastLifeStudio key={`past:${section.slotIndex}:${section.profileName}:${section.targetName}`} scope={`${section.slotIndex}:${section.profileName}:${section.targetName}`} value={sectionDraft.pastLife}
                 questionAnswers={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.answer]))} relationship={section.itemCode==='past-life-relationship'} questions={data.questions.filter(q=>q.itemCode===section.itemCode&&q.profileName===section.profileName)}
                 generate={body=>post({...body,sectionSlotIndex:section.slotIndex})}

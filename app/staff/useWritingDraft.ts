@@ -1,4 +1,5 @@
 "use client";
+import {recoverWritingDraft} from "@/lib/writing-draft-recovery";
 import {useEffect,useRef,useState} from 'react';
 export function useWritingDraft(identity:{bookingNo:string;documentId:string;scope:string;accessToken:string},payload:any,enabled:boolean,restore:(payload:any)=>void){
  const [ready,setReady]=useState(false),[status,setStatus]=useState('loading'),[problem,setProblem]=useState(''),[reload,setReload]=useState(0);
@@ -11,9 +12,9 @@ export function useWritingDraft(identity:{bookingNo:string;documentId:string;sco
    const response=await fetch('/api/staff/writing-draft?'+new URLSearchParams(identity),{cache:'no-store'}),result=await response.json();
    if(!response.ok)throw Error(result.error||'草稿讀取失敗');if(cancelled)return;
    revision.current=result.draft?.revision||0;conflict.current=false;
-   const draft=result.draft?.payload;
+   let draft=result.draft?.payload;
    if(draft&&draft.version!==1)throw Error('草稿版本無法辨識，請聯絡助理');
-   if(draft?.documentShape&&draft.documentShape!==JSON.parse(latest.current).documentShape)throw Error('文件項目、問題或對象已變更，舊草稿暫停套用；請助理核對，避免填到另一位對象。');
+   if(draft?.documentShape&&draft.documentShape!==JSON.parse(latest.current).documentShape)draft=recoverWritingDraft(draft,JSON.parse(latest.current));
    if(draft){saved.current=JSON.stringify(draft);restoreRef.current(draft);}else saved.current=latest.current;
    setStatus('saved');setReady(true);loadingRef.current=false;
   }catch(e){if(!cancelled){setProblem(e instanceof Error?e.message:'草稿讀取失敗');setStatus('failed');}}})();
