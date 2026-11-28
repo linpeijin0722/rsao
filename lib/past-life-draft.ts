@@ -1,4 +1,4 @@
-export type PastLifeFields={era:string;gender:string;identity:string;marriage:string;children:string;personality:string;hasEvents:string;events:string;spousePersonality?:string;sons?:string;daughters?:string};
+export type PastLifeFields={era:string;gender:string;identity:string;marriage:string;children:string;personality:string;hasEvents:string;events:string;death?:string;spousePersonality?:string;sons?:string;daughters?:string};
 export type PastLifeDraft={fields:PastLifeFields;lifeFields?:Record<string,PastLifeFields>;story:string;previousStories?:string[]};
 export const emptyPastLifeFields=():PastLifeFields=>({era:"",gender:"",identity:"",marriage:"",children:"",personality:"",hasEvents:"",events:""});
 

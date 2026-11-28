@@ -1,7 +1,7 @@
 "use client";
 import {recoveryWritingText} from "@/lib/writing-draft-recovery";
 import PastLifeStudio from "./PastLifeStudio";
-import {mergePastLifeAdvice,type PastLifeDraft} from "@/lib/past-life-draft";
+import {pastLifeAdviceParts,mergePastLifeAdvice,type PastLifeDraft} from "@/lib/past-life-draft";
 import {useWritingDraft} from "./useWritingDraft";
 import AnnualFortuneEditor from "./AnnualFortuneEditor";
 import AiAnswerChoices from "./AiAnswerChoices";
@@ -1507,7 +1507,6 @@ export default function QuickConsultationReply({
           {!standalone && <button onClick={()=>void closeWithDraft()}>×</button>}
         </header>
         {data&&<div className="writingDraftStatus" role="status"><strong>{writingDraft.status==='failed'?'草稿讀取／儲存失敗':!writingDraft.ready?'正在恢復草稿…':writingDraft.status==='saving'||writingDraft.status==='pending'?'儲存中…':'✓ 已儲存'}</strong>{writingDraft.problem&&<span>{writingDraft.problem}</span>}{writingDraft.status==='failed'&&!writingDraft.conflict&&<button onClick={()=>void writingDraft.retry()}>重試</button>}</div>}
-        {!!recoveryDrafts.length&&<details className="writingDraftRecovery"><summary>已保留舊稿供核對；可繼續填寫目前題目</summary><p>已恢復能唯一核對的故事與回答。未能對應的內容保留於下方，請核對後複製到正確欄位，不會自動填入新題目。</p><textarea readOnly aria-label="舊草稿內容" value={recoveryWritingText(recoveryDrafts)}/></details>}
         {loading || (data&&!writingDraft.ready&&writingDraft.status!=='failed') ? (
           <div className="quickReplyStatus">正在讀取客人問題與句庫…</div>
         ) : error && !data ? (
@@ -1525,6 +1524,14 @@ export default function QuickConsultationReply({
                   <button type="button" className={view === "question" ? "selected" : ""} onClick={() => pickTarget("question", activeQuestion)}>客人問題快速回覆</button>
                 </nav>
               )}
+                      {view === "section" && section && section.profileLines?.length > 0 && (
+                        <section className="quickReplyProfileCard">
+                          <h3>本項目諮詢者資料</h3>
+                          {section?.profileLines.map((line, index) => (
+                            <p key={index}>{line}</p>
+                          ))}
+                        </section>
+                      )}
               {view === "section" && <>
                   {!embedded && (sections.length ? (
                     <section className="quickReplyQuestions" ref={itemMenuRef}>
@@ -1563,7 +1570,7 @@ export default function QuickConsultationReply({
                   ))}
               </>}
               {writingDraft.ready&&view==="section"&&section?.itemCode.startsWith("past-life-")&&<PastLifeStudio key={`past:${section.slotIndex}:${section.profileName}:${section.targetName}`} scope={`${section.slotIndex}:${section.profileName}:${section.targetName}`} value={sectionDraft.pastLife}
-                questionAnswers={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.answer]))} relationship={section.itemCode==='past-life-relationship'} questions={data.questions.filter(q=>q.itemCode===section.itemCode&&q.profileName===section.profileName)}
+                overview={pastLifeAdviceParts(sectionDraft.answer||'').overview} questionAnswers={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.answer]))} relationship={section.itemCode==='past-life-relationship'} questions={data.questions.filter(q=>q.itemCode===section.itemCode&&q.profileName===section.profileName)}
                 generate={body=>post({...body,sectionSlotIndex:section.slotIndex})}
                 onChange={patch=>{setSectionDrafts(current=>{const old=current[sectionKey]||{optionIds:[],phraseIds:[],answer:'',completed:false};return {...current,[sectionKey]:{...old,pastLife:{fields:{era:'',gender:'',identity:'',marriage:'',children:'',personality:'',hasEvents:'',events:''},story:'',...old.pastLife,...patch}}};});setWritten(false);}}
                 onChoose={(key,text)=>{if(key.startsWith('q:')){const index=key.slice(2);setDrafts(current=>({...current,[index]:{...(current[index]||{selections:{},phraseIds:[]}),answer:text,completed:true}}));}
@@ -1586,14 +1593,6 @@ export default function QuickConsultationReply({
                   {section && (
                     <div className={(section.sectionLabel||section.label) === "流年運勢" ? "annualReplyMode" : ""}>
                       <div ref={itemDetailRef} className="quickReplyItemAnchor" aria-hidden="true" />
-                      {section.profileLines?.length > 0 && (
-                        <section className="quickReplyProfileCard">
-                          <h3>本項目諮詢者資料</h3>
-                          {section.profileLines.map((line, index) => (
-                            <p key={index}>{line}</p>
-                          ))}
-                        </section>
-                      )}
                       {(section.sectionLabel||section.label) === "流年運勢" && <AnnualFortuneEditor health={section.itemCode === "health"} key={sectionKey} startAge={Number(section.answer.match(/(\d+)歲\s*[:：]/)?.[1]||sectionDraft.answer.match(/(\d+)歲\s*[:：]/)?.[1]||section.profileLines.join(" ").match(/虛歲\s*[:：]\s*(\d+)/)?.[1]||0)} value={sectionDraft.answer} state={sectionDraft.annualState} disabled={busy} onSave={async(age)=>{const row=(sectionDraft.annualState||parseAnnual(sectionDraft.answer))[age]||{codes:[],text:""};setBusy(true);try{await post({mode:"write_annual",sectionSlotIndex:section.slotIndex,age,answer:row.text,codes:row.codes,manual:row.manual});setSectionDrafts(c=>({...c,[sectionKey]:{...c[sectionKey],annualDirtyAges:(c[sectionKey]?.annualDirtyAges||[]).filter(n=>n!==age)}}))}finally{setBusy(false)}}} onChange={(answer,annualState,age)=>{setSectionDrafts(c=>({...c,[sectionKey]:{...sectionDraft,answer,annualState,annualDirtyAges:Array.from(new Set([...(sectionDraft.annualDirtyAges||[]),age])),completed:true}}));setWritten(false)}}/>}
                       {sectionTopic?.code !== "naming_result" && !section.itemCode.startsWith("past-life-") && section.itemCode !== "infant-spirit" && (!embedded || section.requestLines.length > 0) && (
                           <section className="quickReplyInputCard">

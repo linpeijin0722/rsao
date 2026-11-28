@@ -1881,7 +1881,7 @@ export async function POST(request: NextRequest) {
       if(!slot||data.external)return NextResponse.json({error:"請從這筆預約的前世因果項目開啟"},{status:400});
       const scope={itemCode:slot.itemCode,profileName:slot.profileName,targetName:slot.targetName||""};
       if(body.mode==="past_life_source")return NextResponse.json({ok:true,story:await getPastLifeStory(data.documentDetail.google_document_id,scope)});
-      const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events','spousePersonality','sons','daughters'].map(key=>[key,String(body.fields?.[key]||'').slice(0,1000)]));
+      const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events','spousePersonality','sons','daughters','death'].map(key=>[key,String(body.fields?.[key]||'').slice(0,1000)]));
       fields.hasEvents=fields.events.trim()?'有':'';
       if(!['是','有','有結親'].includes(fields.marriage))fields.spousePersonality='';
       if(!['是','有','有子女'].includes(fields.children)){fields.sons='';fields.daughters='';}
