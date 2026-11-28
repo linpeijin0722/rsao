@@ -201,6 +201,7 @@ export default function QuickConsultationReply({
     [sectionPending, setSectionPending] = useState<Record<string, boolean>>({}),
     itemMenuRef = useRef<HTMLElement | null>(null),
     itemDetailRef = useRef<HTMLDivElement | null>(null),
+    itemTopRef = useRef<HTMLDivElement | null>(null),
     [busy, setBusy] = useState(false),
     [written, setWritten] = useState(false),
     [editing, setEditing] = useState(false);
@@ -1468,7 +1469,7 @@ export default function QuickConsultationReply({
     setEditing(false);
     setError("");
     setWritten(false);
-    window.requestAnimationFrame(() => itemDetailRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }));
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => (kind === "section" ? itemTopRef.current : itemDetailRef.current)?.scrollIntoView({ behavior: "smooth", block: "start" })));
   };
   const applyDateResult = () => {
     if (!section || section.itemCode !== "date-time-selection") return;
@@ -1533,7 +1534,8 @@ export default function QuickConsultationReply({
                   <button type="button" className={view === "question" ? "selected" : ""} onClick={() => pickTarget("question", activeQuestion)}>客人問題快速回覆</button>
                 </nav>
               )}
-                      {view === "section" && section && section.profileLines?.length > 0 && (
+                      {view === "section" && <div ref={itemTopRef} className="quickReplyItemTop" aria-hidden="true"/>}
+              {view === "section" && section && section.profileLines?.length > 0 && (
                         <section className="quickReplyProfileCard">
                           <h3>本項目諮詢者資料</h3>
                           {section?.profileLines.map((line, index) => (
