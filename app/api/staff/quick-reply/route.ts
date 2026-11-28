@@ -973,6 +973,10 @@ async function context(bookingNo: string, requestedDocumentId = "", externalItem
     ).length;
     return { slotIndex: index, questionNumber: previousSameGroup + 1, question: meta.question, answer, itemCode: meta.itemCode || "", itemTitle: meta.itemTitle || "", profileName: meta.profileName || "", profileLines: meta.profileLines || [], manualOnly: false };
   });
+  // A single unambiguous item/person can use the document's explicit Q/A slots,
+  // even when the original submission stored several questions in one paragraph.
+  const questionGroups=new Set(questionMeta.map((meta:any)=>JSON.stringify([meta.itemCode,meta.profileName])));
+  if(documentQuestionSlots.length&&questionGroups.size===1){const meta=questionMeta[0];questionSlots=documentQuestionSlots.map(slot=>({...meta,...slot,manualOnly:false}));}
   if (!questionSlots.length) questionSlots = documentQuestionSlots.map((slot, index) => ({ ...slot, itemCode: externalItemCode, itemTitle: externalTitles[externalItemCode]||"", profileName: "", profileLines: [], manualOnly: false }));
   if (!questionSlots.length) {
     const fallback = details
@@ -1877,7 +1881,10 @@ export async function POST(request: NextRequest) {
       if(!slot||data.external)return NextResponse.json({error:"請從這筆預約的前世因果項目開啟"},{status:400});
       const scope={itemCode:slot.itemCode,profileName:slot.profileName,targetName:slot.targetName||""};
       if(body.mode==="past_life_source")return NextResponse.json({ok:true,story:await getPastLifeStory(data.documentDetail.google_document_id,scope)});
-      const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events'].map(key=>[key,String(body.fields?.[key]||'').slice(0,1000)]));
+      const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events','spousePersonality','sons','daughters'].map(key=>[key,String(body.fields?.[key]||'').slice(0,1000)]));
+      if(!['是','有','有結親'].includes(fields.marriage))fields.spousePersonality='';
+      if(!['是','有','有子女'].includes(fields.children)){fields.sons='';fields.daughters='';}
+      for(const key of ['sons','daughters'])if(fields[key]&&!/^\d{1,2}$/.test(fields[key]))throw Error('子女人數請填入0至99的整數');
       const story=String(body.story||'');if(story.length>16000)throw Error("故事過長，請先分段整理");
       if(body.task==='story'&&Array.from(story.matchAll(/^[ \t]*[【《](前前前世|前前世|前世)[】》]/gm)).length>1)throw Error("此項有多世故事，請在完整故事框保留各世內容；可依完整故事產生問題回覆與今生建議。");
       const questions=data.questionSlots.filter((q:any)=>q.itemCode===slot.itemCode&&q.profileName===slot.profileName&&(!q.targetName||q.targetName===slot.targetName)).map((q:any)=>({slotIndex:q.slotIndex,question:String(q.question||'').slice(0,2500)}));

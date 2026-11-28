@@ -1514,7 +1514,7 @@ export default function QuickConsultationReply({
           </div>
         ) : (
           data && (
-            <div className="quickReplyBody" inert={!writingDraft.ready}><button type="button" disabled={busy} onClick={async()=>{setBusy(true);setError('');try{await post({mode:'repair_answer_format'});window.alert('已將可辨識回答區修復為寶藍色12pt；不會改寫用戶問題。');}catch(e){setError(e instanceof Error?e.message:'格式修復失敗');}finally{setBusy(false);}}}>修復回答區格式（寶藍色12pt）</button>
+            <div className="quickReplyBody" inert={!writingDraft.ready}>
               {sections.length > 0 && questionGroups.length > 0 && (
                 <nav className="quickReplySectionTabs" aria-label="回覆模式">
                   <button type="button" className={view === "section" ? "selected" : ""} onClick={() => pickTarget("section", activeSection)}>項目快速回覆</button>
