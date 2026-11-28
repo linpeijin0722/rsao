@@ -1882,6 +1882,7 @@ export async function POST(request: NextRequest) {
       const scope={itemCode:slot.itemCode,profileName:slot.profileName,targetName:slot.targetName||""};
       if(body.mode==="past_life_source")return NextResponse.json({ok:true,story:await getPastLifeStory(data.documentDetail.google_document_id,scope)});
       const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events','spousePersonality','sons','daughters'].map(key=>[key,String(body.fields?.[key]||'').slice(0,1000)]));
+      fields.hasEvents=fields.events.trim()?'有':'';
       if(!['是','有','有結親'].includes(fields.marriage))fields.spousePersonality='';
       if(!['是','有','有子女'].includes(fields.children)){fields.sons='';fields.daughters='';}
       for(const key of ['sons','daughters'])if(fields[key]&&!/^\d{1,2}$/.test(fields[key]))throw Error('子女人數請填入0至99的整數');

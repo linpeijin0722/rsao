@@ -1525,26 +1525,7 @@ export default function QuickConsultationReply({
                   <button type="button" className={view === "question" ? "selected" : ""} onClick={() => pickTarget("question", activeQuestion)}>客人問題快速回覆</button>
                 </nav>
               )}
-              {writingDraft.ready&&view==="section"&&section?.itemCode.startsWith("past-life-")&&<PastLifeStudio key={`past:${section.slotIndex}:${section.profileName}:${section.targetName}`} scope={`${section.slotIndex}:${section.profileName}:${section.targetName}`} value={sectionDraft.pastLife}
-                questionAnswers={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.answer]))} relationship={section.itemCode==='past-life-relationship'} questions={data.questions.filter(q=>q.itemCode===section.itemCode&&q.profileName===section.profileName)}
-                generate={body=>post({...body,sectionSlotIndex:section.slotIndex})}
-                onChange={patch=>{setSectionDrafts(current=>{const old=current[sectionKey]||{optionIds:[],phraseIds:[],answer:'',completed:false};return {...current,[sectionKey]:{...old,pastLife:{fields:{era:'',gender:'',identity:'',marriage:'',children:'',personality:'',hasEvents:'',events:''},story:'',...old.pastLife,...patch}}};});setWritten(false);}}
-                onChoose={(key,text)=>{if(key.startsWith('q:')){const index=key.slice(2);setDrafts(current=>({...current,[index]:{...(current[index]||{selections:{},phraseIds:[]}),answer:text,completed:true}}));}
-                  else setSectionDrafts(current=>{const old=current[sectionKey]||sectionDraft,answer=old.answer||'';return {...current,[sectionKey]:{...old,answer:mergePastLifeAdvice(answer,key,text),completed:true}};});setWritten(false);}}
-              />}
-              {data.previousSummaries?.length > 0 && (
-                <section className="quickReplyPreviousSummary">
-                  <h3>最近一次諮詢摘要</h3>
-                  {data.previousSummaries.map((entry, index) => (
-                    <div key={`${entry.itemCode}-${index}`}>
-                      <b>【{entry.itemTitle}】</b>
-                      <p>{entry.text}</p>
-                    </div>
-                  ))}
-                </section>
-              )}
-              {view === "section" && (
-                <>
+              {view === "section" && <>
                   {!embedded && (sections.length ? (
                     <section className="quickReplyQuestions" ref={itemMenuRef}>
                       <h3>先點選要填寫的項目標籤</h3>
@@ -1580,6 +1561,27 @@ export default function QuickConsultationReply({
                       這份文件沒有可套用句庫的項目標籤。
                     </div>
                   ))}
+              </>}
+              {writingDraft.ready&&view==="section"&&section?.itemCode.startsWith("past-life-")&&<PastLifeStudio key={`past:${section.slotIndex}:${section.profileName}:${section.targetName}`} scope={`${section.slotIndex}:${section.profileName}:${section.targetName}`} value={sectionDraft.pastLife}
+                questionAnswers={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.answer]))} relationship={section.itemCode==='past-life-relationship'} questions={data.questions.filter(q=>q.itemCode===section.itemCode&&q.profileName===section.profileName)}
+                generate={body=>post({...body,sectionSlotIndex:section.slotIndex})}
+                onChange={patch=>{setSectionDrafts(current=>{const old=current[sectionKey]||{optionIds:[],phraseIds:[],answer:'',completed:false};return {...current,[sectionKey]:{...old,pastLife:{fields:{era:'',gender:'',identity:'',marriage:'',children:'',personality:'',hasEvents:'',events:''},story:'',...old.pastLife,...patch}}};});setWritten(false);}}
+                onChoose={(key,text)=>{if(key.startsWith('q:')){const index=key.slice(2);setDrafts(current=>({...current,[index]:{...(current[index]||{selections:{},phraseIds:[]}),answer:text,completed:true}}));}
+                  else setSectionDrafts(current=>{const old=current[sectionKey]||sectionDraft,answer=old.answer||'';return {...current,[sectionKey]:{...old,answer:mergePastLifeAdvice(answer,key,text),completed:true}};});setWritten(false);}}
+              />}
+              {data.previousSummaries?.length > 0 && (
+                <section className="quickReplyPreviousSummary">
+                  <h3>最近一次諮詢摘要</h3>
+                  {data.previousSummaries.map((entry, index) => (
+                    <div key={`${entry.itemCode}-${index}`}>
+                      <b>【{entry.itemTitle}】</b>
+                      <p>{entry.text}</p>
+                    </div>
+                  ))}
+                </section>
+              )}
+              {view === "section" && (
+                <>
                   {section && currentSectionGroup && currentSectionGroup.indices.length>1 && <nav className="quickReplySectionTabs" aria-label="本項目回覆區域">{currentSectionGroup.indices.map(index=><button key={index} type="button" className={index===activeSection?"selected":""} onClick={()=>pickTarget("section",index)}>{sections[index].sectionLabel||sections[index].label}</button>)}</nav>}
                   {section && (
                     <div className={(section.sectionLabel||section.label) === "流年運勢" ? "annualReplyMode" : ""}>
@@ -1593,7 +1595,7 @@ export default function QuickConsultationReply({
                         </section>
                       )}
                       {(section.sectionLabel||section.label) === "流年運勢" && <AnnualFortuneEditor health={section.itemCode === "health"} key={sectionKey} startAge={Number(section.answer.match(/(\d+)歲\s*[:：]/)?.[1]||sectionDraft.answer.match(/(\d+)歲\s*[:：]/)?.[1]||section.profileLines.join(" ").match(/虛歲\s*[:：]\s*(\d+)/)?.[1]||0)} value={sectionDraft.answer} state={sectionDraft.annualState} disabled={busy} onSave={async(age)=>{const row=(sectionDraft.annualState||parseAnnual(sectionDraft.answer))[age]||{codes:[],text:""};setBusy(true);try{await post({mode:"write_annual",sectionSlotIndex:section.slotIndex,age,answer:row.text,codes:row.codes,manual:row.manual});setSectionDrafts(c=>({...c,[sectionKey]:{...c[sectionKey],annualDirtyAges:(c[sectionKey]?.annualDirtyAges||[]).filter(n=>n!==age)}}))}finally{setBusy(false)}}} onChange={(answer,annualState,age)=>{setSectionDrafts(c=>({...c,[sectionKey]:{...sectionDraft,answer,annualState,annualDirtyAges:Array.from(new Set([...(sectionDraft.annualDirtyAges||[]),age])),completed:true}}));setWritten(false)}}/>}
-                      {sectionTopic?.code !== "naming_result" && section.itemCode !== "infant-spirit" && (!embedded || section.requestLines.length > 0) && (
+                      {sectionTopic?.code !== "naming_result" && !section.itemCode.startsWith("past-life-") && section.itemCode !== "infant-spirit" && (!embedded || section.requestLines.length > 0) && (
                           <section className="quickReplyInputCard">
                             <h3>{section.requestLines.length ? "用戶填寫的內容" : "用戶無填寫內容"}</h3>
                             {section.itemCode === "overall-fortune" ? (

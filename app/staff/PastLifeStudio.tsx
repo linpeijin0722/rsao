@@ -27,14 +27,15 @@ export default function PastLifeStudio({scope,value,questions,relationship,quest
  {married&&<div className="pastLifeFullRow"><label>{spouse}個性<input value={fields.spousePersonality||''} onChange={e=>update('spousePersonality',e.target.value)} placeholder="可複選下方快選，也可自行輸入"/></label>{chips('spousePersonality',fields.gender==='男'?spouseTraits.male:fields.gender==='女'?spouseTraits.female:[])}</div>}
  {hasChildren&&<div className="pastLifeFamilyRow"><label>男孩人數<input type="number" min="0" step="1" value={fields.sons||''} onChange={e=>update('sons',e.target.value)}/></label><label>女孩人數<input type="number" min="0" step="1" value={fields.daughters||''} onChange={e=>update('daughters',e.target.value)}/></label></div>}
  <div className="pastLifeFullRow"><label>個性<textarea value={fields.personality} onChange={e=>update('personality',e.target.value)} placeholder="可複選，也可自行輸入"/></label>{personalityGroups.map(group=><details key={group.label}><summary>{group.label}（10項）</summary>{chips('personality',group.options)}</details>)}</div>
- <label>是否有特殊事件<input value={fields.hasEvents} onChange={e=>update('hasEvents',e.target.value)}/></label><label>特殊事件內容<textarea value={fields.events} onChange={e=>update('events',e.target.value)}/></label>
+ <label>特殊事件內容<textarea value={fields.events} onChange={e=>update('events',e.target.value)}/></label>
  </div><button type="button" disabled={Boolean(busy)||!Object.values(fields).some(v=>String(v||'').trim())} onClick={()=>void run('story')}>{busy==='story'?'生成中…':'確定生成《'+life+'》內容'}</button>{options('story')}</details>
   <label className="pastLifeStoryLabel">前世故事（可直接寫入與修改）<textarea value={story} onChange={e=>onChange({story:e.target.value})} placeholder="先完成故事；多世項目請保留每一世標題與內容。"/></label>
   {!!value?.previousStories?.length&&<button type="button" onClick={()=>{const history=value.previousStories!;onChange({story:history[history.length-1],previousStories:history.slice(0,-1)});}}>復原上一版故事</button>}
-  <button type="button" disabled={Boolean(busy)||!pastLifeHasStory(story)} onClick={()=>void run('replies')}>{busy==='replies'?'依故事產生中…':'依故事產生問題回覆與今生建議'}</button>
+  <h3>用戶問題</h3><p>依 Google 文件題目逐題顯示。生成後請逐題選入，最後按寫入才會更新諮詢單。</p>
+  <button type="button" disabled={Boolean(busy)||!pastLifeHasStory(story)} onClick={()=>void run('replies')}>{busy==='replies'?'依故事產生中…':'依故事內容產生回覆'}</button>
+  {questions.map((q,index)=><section key={q.slotIndex}><h4>問題{index+1}：{q.question}</h4>{options('q:'+q.slotIndex)}<label>此題回答（可編輯）<textarea value={questionAnswers[String(q.slotIndex)]||''} onChange={e=>onChoose('q:'+q.slotIndex,e.target.value)}/></label></section>)}
   {options('overview')&&<section><h4>綜觀今生：選入後可在下方回覆預覽修改</h4>{options('overview')}</section>}
   {relationship&&options('advice')&&<section><h4>兩人相處建議</h4>{options('advice')}</section>}
-  {questions.map(q=>options('q:'+q.slotIndex)&&<section key={q.slotIndex}><h4>{q.question}</h4>{options('q:'+q.slotIndex)}<label>此題回答（可編輯）<textarea value={questionAnswers[String(q.slotIndex)]||''} onChange={e=>onChoose('q:'+q.slotIndex,e.target.value)}/></label></section>)}
   {error&&<p className="pastLifeError" role="alert">{error}</p>}{busy==='source'&&<p role="status">正在讀取文件故事…</p>}
  </section>;
 }
