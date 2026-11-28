@@ -3254,6 +3254,7 @@ export default function QuickConsultationReply({
                             )}
                           </section>
                         )}
+                      {!section.itemCode.startsWith("past-life-") && <>
                       <section className="quickReplyPreview">
                         <div>
                           <h3>{section.itemCode.startsWith("past-life-") ? "綜觀今生" : `【${section.label}】回覆預覽`}</h3>
@@ -3308,6 +3309,7 @@ export default function QuickConsultationReply({
                           </button>
                         </div>
                       </section>
+                      </>}
                     </div>
                   )}
                 </>

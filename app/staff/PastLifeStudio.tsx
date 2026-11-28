@@ -20,7 +20,7 @@ export default function PastLifeStudio({scope,value,questions,relationship,overv
  return <section className="pastLifeStudio" aria-label="前世故事與AI建議">
  {lives.map((name,index)=><details className="pastLifeEraCard" key={name} open={life===name}><summary onClick={e=>{e.preventDefault();if(!busy)setLife(life===name?'':name);}}><span>{index+1}</span><b>{name}</b><small>{life===name?'收合':'展開編輯'}</small></summary>{life===name&&<div className="pastLifeEraBody"><div className="pastLifeFields">
  <label>性別<select value={fields.gender} onChange={e=>update('gender',e.target.value)}><option value="">請選擇</option>{['男','女','其他／未明'].map(text=><option key={text}>{text}</option>)}</select></label>
- <label className="pastLifeFullRow">身分<input value={fields.identity} onChange={e=>update('identity',e.target.value)}/></label>
+ <label>身分<input value={fields.identity} onChange={e=>update('identity',e.target.value)}/></label>
  <div className="pastLifeFullRow"><label>個性<textarea value={fields.personality} onChange={e=>update('personality',e.target.value)} placeholder="可複選，也可自行輸入"/></label>{personalityGroups.map(group=><details key={group.label}><summary>{group.label}（10項）</summary>{chips('personality',group.options)}</details>)}</div>
  <section className="pastLifeFamilyBlock"><h4>婚姻</h4><label>是否有結親<select value={['有結親','有'].includes(fields.marriage)?'是':['沒有結親','沒有'].includes(fields.marriage)?'否':fields.marriage} onChange={e=>update('marriage',e.target.value)}><option value="">請選擇</option>{['是','否','未明'].map(text=><option key={text}>{text}</option>)}</select></label>
  {married&&<div className="pastLifeDependent"><label>{spouse}個性<input value={fields.spousePersonality||''} onChange={e=>update('spousePersonality',e.target.value)} placeholder="選下方個性，或自行補充"/></label>{chips('spousePersonality',fields.gender==='男'?spouseTraits.male:fields.gender==='女'?spouseTraits.female:[])}</div>}</section>
@@ -30,11 +30,13 @@ export default function PastLifeStudio({scope,value,questions,relationship,overv
  <label className="pastLifeFullRow">特殊事件內容<textarea value={fields.events} onChange={e=>update('events',e.target.value)}/></label>
  </div><button type="button" disabled={Boolean(busy)||!Object.values(fields).some(v=>String(v||'').trim())} onClick={()=>void run('story')}>{busy==='story'?'生成中…':'確定生成《'+life+'》內容'}</button>{options('story')}
  <label className="pastLifeStoryLabel">《{life}》故事<textarea value={lifeStoryPart(story,life)} onChange={e=>onChange({story:replaceLifeStory(story,life,e.target.value)})} placeholder="可直接編輯，或先填資料再生成。"/></label></div>}</details>)}
- <details className="pastLifeEraCard pastLifeOverviewCard"><summary><span>{lives.length+1}</span><b>綜觀今生</b><small>展開編輯</small></summary><div className="pastLifeEraBody">{options('overview')}<label>綜觀今生<textarea value={overview||''} onChange={e=>onChoose('overview',e.target.value)}/></label>{relationship&&<section><h4>兩人相處建議</h4>{options('advice')}</section>}<p>下方的統一生成按鈕也會一併產生今生建議。</p></div></details>
+ <details className="pastLifeEraCard pastLifeOverviewCard"><summary><span>{lives.length+1}</span><b>綜觀今生</b><small>展開編輯</small></summary><div className="pastLifeEraBody">{options('overview')}<label><textarea aria-label="綜觀今生內容" value={overview||''} onChange={e=>onChoose('overview',e.target.value)}/></label>{relationship&&<section><h4>兩人相處建議</h4>{options('advice')}</section>}<p>下方的統一生成按鈕也會一併產生今生建議。</p></div></details>
   {!!value?.previousStories?.length&&<button type="button" onClick={()=>{const history=value.previousStories!;onChange({story:history[history.length-1],previousStories:history.slice(0,-1)});}}>復原上一版故事</button>}
-  <h3>用戶問題</h3><p>依 Google 文件題目逐題顯示。生成後請逐題選入，最後按寫入才會更新諮詢單。</p>
+ <details className="pastLifeEraCard pastLifeQuestionsCard" open><summary><span>{lives.length+2}</span><b>用戶問題</b><small>展開編輯</small></summary><div className="pastLifeEraBody">
+<p>依 Google 文件題目逐題顯示。生成後請逐題選入，最後按寫入才會更新諮詢單。</p>
   <button type="button" disabled={Boolean(busy)||!pastLifeHasStory(story)} onClick={()=>void run('replies')}>{busy==='replies'?'依故事產生中…':'依故事內容產生回覆'}</button>
   {questions.map((q,index)=><section key={q.slotIndex}><h4>問題{index+1}：{q.question}</h4>{options('q:'+q.slotIndex)}<label>此題回答（可編輯）<textarea value={questionAnswers[String(q.slotIndex)]||''} onChange={e=>onChoose('q:'+q.slotIndex,e.target.value)}/></label></section>)}
+ </div></details>
   {error&&<p className="pastLifeError" role="alert">{error}</p>}{busy==='source'&&<p role="status">正在讀取文件故事…</p>}
  </section>;
 }

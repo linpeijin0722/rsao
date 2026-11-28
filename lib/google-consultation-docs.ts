@@ -1111,8 +1111,9 @@ export async function getQuickReplyQuestionSlots(documentId:string):Promise<Quic
   if(!documentId)throw new Error("缺少 Google 文件 ID");
   const token=await accessToken();
   const document=await google(`https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}`,token);
-  const {plain}=indexedDocumentText(document),questionPattern=/(?:^|\n)Q(\d+)\s*[:：]\s*([^\n]*)\nA\1\s*[:：]\s*([^\n]*)/g;
-  return Array.from(plain.matchAll(questionPattern)).map((match,slotIndex)=>({slotIndex,questionNumber:Number(match[1]),question:normalizeConsultationReturnText(match[2]),answer:normalizeConsultationReturnText(match[3])}));
+  const {plain}=indexedDocumentText(document);
+  const pattern=/(?:^|\n)[ \t\u00a0]*Q(\d+)[ \t]*[:：][ \t]*([^\n]*(?:\n(?![ \t]*(?:Q\d+[ \t]*[:：]|A\d+[ \t]*[:：]|項目\s*\d+))[^\n]*)*)\n[ \t\u00a0]*A\1[ \t]*[:：][ \t\u00a0]*([^\n]*)/g;
+  return Array.from(plain.matchAll(pattern)).map((match,slotIndex)=>({slotIndex,questionNumber:Number(match[1]),question:normalizeConsultationReturnText(match[2]),answer:normalizeConsultationReturnText(match[3])}));
 }
 
 export async function getQuickReplySectionSlots(documentId:string):Promise<QuickReplySectionSlot[]> {
