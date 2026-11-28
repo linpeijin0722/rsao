@@ -40,3 +40,6 @@ export function formatPastLifeStory(text:string,gender:string){
  for(const block of blocks){const sentences=block.match(/[^。！？!?]+[。！？!?]*/g)||[block];let paragraph='';for(const sentence of sentences){if(paragraph.length>=130){out.push(paragraph.trim());paragraph='';}paragraph+=sentence;}if(paragraph.trim())out.push(paragraph.trim());}
  return out.join('\n\n');
 }
+
+export const pastLifeEventsMarker='〔完整特殊事件原文〕';
+export function restorePastLifeEvents(generated:string,events:string){if(!events.trim())return generated;const count=generated.split(pastLifeEventsMarker).length-1;if(count===1)return generated.replace(pastLifeEventsMarker,()=>events);if(count===0&&generated.includes(events))return generated;throw Error('生成結果未完整保留特殊事件，原故事未變更，請重新生成。');}
