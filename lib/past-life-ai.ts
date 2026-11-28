@@ -1,4 +1,4 @@
-import {restorePastLifeEvents,formatPastLifeStory,cleanPastLifeGeneratedText,pastLifeHasStory,pastLifeDeathEnding,applyPastLifeDeathAge} from "./past-life-draft";
+import {normalizeStoryNarrator,restorePastLifeEvents,formatPastLifeStory,cleanPastLifeGeneratedText,pastLifeHasStory,pastLifeDeathEnding,applyPastLifeDeathAge} from "./past-life-draft";
 export async function generatePastLifeChoices(input:{task:string;field?:string;fields:any;story:string;profileName:string;targetName:string;relationship:boolean;questions:{slotIndex:number;question:string}[]}){
  const key=process.env.OPENAI_API_KEY;if(!key)throw Error("尚未設定AI服務金鑰");
  if(!['field','story','replies'].includes(input.task))throw Error("產生類型不正確");
@@ -14,5 +14,5 @@ export async function generatePastLifeChoices(input:{task:string;field?:string;f
  const result=await response.json();if(!response.ok||result.status==='incomplete')throw Error("AI產生未完成，已保留原稿，請重試");
  let parsed:any;try{parsed=JSON.parse((result.output||[]).flatMap((row:any)=>row.content||[]).filter((row:any)=>row.type==='output_text').map((row:any)=>row.text).join(''));}catch{throw Error("AI格式不完整，已保留原稿");}
  if(!Array.isArray(parsed.rows)||parsed.rows.length!==keys.length||new Set(parsed.rows.map((row:any)=>row.key)).size!==keys.length||parsed.rows.some((row:any)=>!keys.includes(row.key)||!Array.isArray(row.options)||row.options.length!==optionCount||new Set(row.options.map((value:any)=>typeof value==='string'?value.trim():value)).size!==optionCount||row.options.some((value:any)=>typeof value!=='string'||!value.trim()||value.length>7000)))throw Error("AI選項不完整，已保留原稿");
- return {rows:parsed.rows.map((row:any)=>({...row,options:row.options.map((value:string)=>input.task==='story'?restorePastLifeEvents(applyPastLifeDeathAge(formatPastLifeStory(cleanPastLifeGeneratedText(value),String(input.fields?.gender||'')),String(input.fields?.deathAge||'')),String(input.fields?.events||'')):cleanPastLifeGeneratedText(value))}))};
+ return {rows:parsed.rows.map((row:any)=>({...row,options:row.options.map((value:string)=>input.task==='story'?normalizeStoryNarrator(restorePastLifeEvents(applyPastLifeDeathAge(formatPastLifeStory(cleanPastLifeGeneratedText(value),String(input.fields?.gender||'')),String(input.fields?.deathAge||'')),String(input.fields?.events||'')),String(input.fields?.gender||'')):cleanPastLifeGeneratedText(value))}))};
 }

@@ -43,3 +43,8 @@ export function formatPastLifeStory(text:string,gender:string){
 
 export const pastLifeEventsMarker='〔完整特殊事件原文〕';
 export function restorePastLifeEvents(generated:string,events:string){if(!events.trim())return generated;const count=generated.split(pastLifeEventsMarker).length-1;if(count===1)return generated.replace(pastLifeEventsMarker,()=>events);if(count===0&&generated.includes(events))return generated;throw Error('生成結果未完整保留特殊事件，原故事未變更，請重新生成。');}
+
+export function normalizeStoryNarrator(text:string,gender:string){const spouse=gender==='女'?'丈夫':gender==='男'?'妻子':'配偶';return text.replace(/我們有/g,'與'+spouse+'有').replace(/我們/g,'自己與'+spouse).replace(/(?<!自)我/g,'自己').replace(/(別人交代的事)自己會/g,'$1自己都會');}
+const negativeQuickChoices=new Set(['有佔有慾','個性強勢','比較霸道','沉默寡言','不太會拒絕別人','對不熟的人比較有戒心','認定的事不容易改變','怕麻煩到別人','做決定常想很久','不高興會放在心裡','別人的一句話會想很久','心裡有事不太會說','做事比較急','容易替別人擔心','情緒來得快也去得快','在意別人怎麼看自己','有一點好強不服輸','不受父母待見','家境清苦要幫忙家計','父母對自己要求嚴格','家裡有想把自己賣掉','不接受父母的安排','工作上遭到排擠','後來失去原本職務','因結交不當朋友而被牽連','遭人舉報而失去職務','後來名聲與信任慢慢流失','有佔有慾而且比較霸道','彼此常常互不理解','對方的管束讓自己受不了','有時懷念以前的工作機會','婚後有些鬱鬱寡歡']);
+export function sortPastLifeChoices(choices:readonly string[]){return [...choices].sort((a,b)=>Number(negativeQuickChoices.has(a))-Number(negativeQuickChoices.has(b)));}
+export function replyGroupOpen(expanded:string){return expanded==='replies';}
