@@ -1,6 +1,6 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
-import {emptyPastLifeFields,spouseTraits,personalityGroups,togglePastLifeTrait,pastLifeHasStory,lifeStoryPart,replaceLifeStory,type PastLifeDraft} from "@/lib/past-life-draft";
+import {pastLifeDeathEnding,emptyPastLifeFields,spouseTraits,personalityGroups,togglePastLifeTrait,pastLifeHasStory,lifeStoryPart,replaceLifeStory,type PastLifeDraft} from "@/lib/past-life-draft";
 
 type Props={scope:string;value?:PastLifeDraft;questions:{slotIndex:number;question:string}[];relationship:boolean;overview?:string;questionAnswers:Record<string,string>;generate:(body:any)=>Promise<any>;onChange:(patch:Partial<PastLifeDraft>)=>void;onChoose:(key:string,text:string)=>void};
 export default function PastLifeStudio({scope,value,questions,relationship,overview,questionAnswers,generate,onChange,onChoose}:Props){
@@ -27,6 +27,7 @@ export default function PastLifeStudio({scope,value,questions,relationship,overv
  <section className="pastLifeFamilyBlock"><h4>子女</h4><label>是否有子女<select value={['有子女','有'].includes(fields.children)?'是':['沒有子女','沒有'].includes(fields.children)?'否':fields.children} onChange={e=>update('children',e.target.value)}><option value="">請選擇</option>{['是','否','未明'].map(text=><option key={text}>{text}</option>)}</select></label>
  {hasChildren&&<div className="pastLifeDependent pastLifeFamilyRow"><label>男孩人數<input type="number" min="0" step="1" value={fields.sons||''} onChange={e=>update('sons',e.target.value)}/></label><label>女孩人數<input type="number" min="0" step="1" value={fields.daughters||''} onChange={e=>update('daughters',e.target.value)}/></label></div>}</section>
  <label className="pastLifeFullRow">如何往生<textarea value={fields.death||''} onChange={e=>update('death',e.target.value)}/></label>
+ <label className="pastLifeFullRow">幾歲過世<input type="number" min="0" max="150" step="1" value={fields.deathAge||''} onChange={e=>update('deathAge',e.target.value)} placeholder="未確認可留白"/><small>{/^\d{1,3}$/.test(fields.deathAge||'')&&Number(fields.deathAge)<=150?'結尾用語：'+pastLifeDeathEnding(fields.deathAge!):'依輸入歲數自動套用結尾稱謂'}</small></label>
  <label className="pastLifeFullRow">特殊事件內容<textarea value={fields.events} onChange={e=>update('events',e.target.value)}/></label>
  </div><button type="button" disabled={Boolean(busy)||!Object.values(fields).some(v=>String(v||'').trim())} onClick={()=>void run('story')}>{busy==='story'?'生成中…':'確定生成《'+life+'》內容'}</button>{options('story')}
  <label className="pastLifeStoryLabel">《{life}》故事<textarea value={lifeStoryPart(story,life)} onChange={e=>onChange({story:replaceLifeStory(story,life,e.target.value)})} placeholder="可直接編輯，或先填資料再生成。"/></label></div>}</details>)}

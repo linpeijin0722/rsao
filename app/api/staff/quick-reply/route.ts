@@ -1881,8 +1881,9 @@ export async function POST(request: NextRequest) {
       if(!slot||data.external)return NextResponse.json({error:"請從這筆預約的前世因果項目開啟"},{status:400});
       const scope={itemCode:slot.itemCode,profileName:slot.profileName,targetName:slot.targetName||""};
       if(body.mode==="past_life_source")return NextResponse.json({ok:true,story:await getPastLifeStory(data.documentDetail.google_document_id,scope)});
-      const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events','spousePersonality','sons','daughters','death'].map(key=>[key,String(body.fields?.[key]||'').slice(0,1000)]));
+      const fields=Object.fromEntries(['era','gender','identity','marriage','children','personality','hasEvents','events','spousePersonality','sons','daughters','death','deathAge'].map(key=>[key,String(body.fields?.[key]||'').slice(0,1000)]));
       fields.hasEvents=fields.events.trim()?'有':'';
+      if(fields.deathAge&&(!/^\d{1,3}$/.test(fields.deathAge)||Number(fields.deathAge)>150))throw Error('幾歲過世請填入0至150的整數');
       if(!['是','有','有結親'].includes(fields.marriage))fields.spousePersonality='';
       if(!['是','有','有子女'].includes(fields.children)){fields.sons='';fields.daughters='';}
       for(const key of ['sons','daughters'])if(fields[key]&&!/^\d{1,2}$/.test(fields[key]))throw Error('子女人數請填入0至99的整數');
