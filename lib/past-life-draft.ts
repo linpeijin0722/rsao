@@ -12,7 +12,7 @@ export function mergePastLifeAdvice(answer:string,key:string,text:string){const 
 export function lifeStoryPart(story:string,life:string){const parts=story.split(/(?=^[ \t]*[【《](?:前前前世|前前世|前世)[】》])/m);return parts.find(part=>new RegExp('^[ \t]*[【《]'+life+'[】》]').test(part))?.replace(/^[ \t]*[【《][^】》]+[】》][ \t]*\n?/,'').trim()||(life==='前世'&&!/[【《](?:前前前世|前前世|前世)[】》]/.test(story)?story:'');}
 export function replaceLifeStory(story:string,life:string,text:string){const clean=text.replace(/^[ \t]*[【《](?:前前前世|前前世|前世)[】》][ \t]*\n?/gm,'').trim();const parts=story.split(/(?=^[ \t]*[【《](?:前前前世|前前世|前世)[】》])/m);const index=parts.findIndex(part=>new RegExp('^[ \t]*[【《]'+life+'[】》]').test(part));const replacement='《'+life+'》\n'+clean;if(index>=0)parts[index]=replacement;else if(life==='前世'&&!/[【《](?:前前前世|前前世|前世)[】》]/.test(story))return replacement;else parts.push(replacement);return parts.filter(part=>part.trim()).map(part=>part.trim()).join('\n\n');}
 
-export const spouseTraits={male:['賢慧','溫柔體貼','勤儉持家','有佔有慾','個性強勢','獨立有主見'],female:['疼愛自己','溫柔體貼','有責任感','比較霸道','沉默寡言','重視事業']};
+export const spouseTraits={male:['賢慧','溫柔體貼','勤儉持家','有佔有慾','個性強勢','獨立有主見'],female:['性情溫和','有責任感','做事穩重','比較霸道','沉默寡言','重視事業']};
 export const personalityGroups=[
 {label:'待人熱心',options:['看到別人有需要，都會主動去幫忙','很開朗，有一點樂天派','為人很海派，不會斤斤計較','人緣很好，跟誰都能聊上兩句','其實心裡很渴望被肯定','總是把別人的事擺第一，卻忘了照顧自己']},
 {label:'重情體貼',options:['會留意身邊人的心情','答應別人的事自己都會放在心上','對家人很照顧，也很念舊','相處時願意退一步體諒別人','其實很怕讓重要的人失望','受了委屈也常不說，怕破壞關係']},
