@@ -13,7 +13,16 @@ export function lifeStoryPart(story:string,life:string){const parts=story.split(
 export function replaceLifeStory(story:string,life:string,text:string){const clean=text.replace(/^[ \t]*[【《](?:前前前世|前前世|前世)[】》][ \t]*\n?/gm,'').trim();const parts=story.split(/(?=^[ \t]*[【《](?:前前前世|前前世|前世)[】》])/m);const index=parts.findIndex(part=>new RegExp('^[ \t]*[【《]'+life+'[】》]').test(part));const replacement='《'+life+'》\n'+clean;if(index>=0)parts[index]=replacement;else if(life==='前世'&&!/[【《](?:前前前世|前前世|前世)[】》]/.test(story))return replacement;else parts.push(replacement);return parts.filter(part=>part.trim()).map(part=>part.trim()).join('\n\n');}
 
 export const spouseTraits={male:['賢慧','溫柔體貼','勤儉持家','有佔有慾','個性強勢','獨立有主見'],female:['疼愛自己','溫柔體貼','有責任感','比較霸道','沉默寡言','重視事業']};
-export const personalityGroups=[{label:'待人相處',options:['待人熱心','很會替別人著想','對人親切好相處','答應別人的事會放在心上','有話會直接說','跟熟人才比較有話聊','不太會拒絕別人','喜歡幫忙照顧人','對不熟的人比較有戒心','重感情也念舊']},{label:'做事態度',options:['做事認真','手腳勤快閒不下來','事情會仔細確認','做事有自己的步調','想到就會去做','遇事會先想清楚','認定的事不容易改變','怕麻煩到別人','對自己要求比較高','做決定常想很久']},{label:'情緒表達',options:['脾氣溫和','遇事比較想得開','不高興會放在心裡','別人的一句話會想很久','心裡有事不太會說','做事比較急','嘴硬但心很軟','容易替別人擔心','情緒來得快也去得快','遇到事情會先冷靜想想']},{label:'在意的事情',options:['把家人放在心上','希望日子過得安穩','很重視說到做到','喜歡自己作主','不喜歡被管太多','花錢會精打細算','希望自己的努力被看見','不太喜歡跟人爭','在意別人怎麼看自己','有一點好強不服輸']}];
+export const personalityGroups=[
+{label:'待人熱心',options:['看到別人有需要，都會主動去幫忙','很開朗，有一點樂天派','為人很海派，不會斤斤計較','人緣很好，跟誰都能聊上兩句','其實心裡很渴望被肯定','總是把別人的事擺第一，卻忘了照顧自己']},
+{label:'重情體貼',options:['會留意身邊人的心情','答應別人的事自己都會放在心上','對家人很照顧，也很念舊','相處時願意退一步體諒別人','其實很怕讓重要的人失望','受了委屈也常不說，怕破壞關係']},
+{label:'做事認真',options:['交代的工作會仔細做到好','手腳勤快，閒不下來','做事之前會先想清楚','遇到不懂的事願意學','很希望自己的努力被看見','常對自己要求太高，做不好就會自責']},
+{label:'樂觀隨和',options:['遇事會往好處想','不太喜歡跟人爭','很多事情想一想就放下了','相處隨和，願意聽別人說','有時用笑容帶過，其實心裡有遺憾','怕麻煩到別人，有事常自己扛']},
+{label:'內斂謹慎',options:['跟熟人才比較有話聊','做事會先觀察，不急著表態','遇事會先冷靜想想','花錢會精打細算','其實很需要安全感才敢信任別人','心裡有事不太會說，習慣自己消化']},
+{label:'有主見又好強',options:['喜歡自己作主，做事有自己的步調','認定目標就會努力去做','有責任感，遇事願意承擔','不太能接受別人一直管自己','很在意自己的能力有沒有被看重','怕被看輕，有時嘴硬不願認輸']},
+{label:'心思敏感',options:['很容易察覺別人的情緒','說話做事會顧慮別人的感受','容易替別人擔心','別人的一句話會想很久','其實很在意自己是否被接納','心裡不安時會先懷疑別人，怕再受傷']},
+{label:'急躁較真',options:['想到事情就想趕快做好','遇到不公平的事會直接說','做事急，有時沒有耐心解釋','認定的事不容易改變','其實很怕事情失去掌握','有時越在意越說得重，事後又覺得後悔']}
+];
 
 export function togglePastLifeTrait(value:string,trait:string){const values=value.split(/[、，,\n]/).map(x=>x.trim()).filter(Boolean);return (values.includes(trait)?values.filter(x=>x!==trait):[...values,trait]).join('、');}
 
