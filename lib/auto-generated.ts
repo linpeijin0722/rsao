@@ -1,0 +1,2 @@
+export function markAutoRows<T extends Record<string,any>>(previous:T,next:T,manual:boolean):T{const output:Record<string,any>={...next};for(const [key,row]of Object.entries(next)){const old=previous[key];if(row&&typeof row.answer==='string'&&row.answer!==old?.answer)output[key]={...row,autoText:manual?undefined:row.answer||undefined};}return output as T;}
+export function isUneditedAuto(value:string,autoText?:string){return Boolean(value.trim()&&autoText!==undefined&&value===autoText);}

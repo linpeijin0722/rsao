@@ -1,5 +1,5 @@
 export type PastLifeFields={era:string;gender:string;identity:string;marriage:string;children:string;personality:string;hasEvents:string;events:string;death?:string;deathAge?:string;birth?:string;growth?:string;career?:string;spouseRelation?:string;marriedLife?:string;spousePersonality?:string;sons?:string;daughters?:string};
-export type PastLifeDraft={fields:PastLifeFields;lifeFields?:Record<string,PastLifeFields>;story:string;previousStories?:string[]};
+export type PastLifeDraft={fields:PastLifeFields;autoStories?:Record<string,string>;autoReplies?:Record<string,string>;autoFields?:Record<string,Record<string,string>>;lifeFields?:Record<string,PastLifeFields>;story:string;previousStories?:string[]};
 export const emptyPastLifeFields=():PastLifeFields=>({era:"",gender:"",identity:"",marriage:"",children:"",personality:"",hasEvents:"",events:""});
 
 export function pastLifeHasStory(value:string){return value.replace(/^[ \t]*[【《](前前前世|前前世|前世)[】》][ \t]*$/gm,'').replace(/[\s\u00a0\u200b\u2060]/g,'').length>=12;}
@@ -32,3 +32,11 @@ export const pastLifeExperienceChoices={birth:['父母疼愛自己','不受父�
 
 // A document heading is a boundary, not a consultation answer.
 export function safeQuestionAnswer(value:string){const lines=String(value||'').split('\n'),out:string[]=[];for(const line of lines){if(/^[ \t]*(?:(?:[^\n【《]{0,80})[【《](?:前世因果|前世|前前世|前前前世|綜觀今生|兩人相處建議)[】》]|Q\d+[ \t]*[:：]|項目[ \t]*\d+)/.test(line))break;out.push(line);}return out.join('\n').trim();}
+
+export function formatPastLifeStory(text:string,gender:string){
+ const spouse=gender==='女'?'丈夫':gender==='男'?'妻子':'配偶';
+ let value=text.replace(/我們有/g,'與'+spouse+'有').replace(/我們/g,'自己與'+spouse).replace(/(?<!自)我/g,'自己').replace(/[，、；;]?孩子們?讓家(?:裡)?更熱鬧[。；;]?/g,'。').replace(/\r/g,'').trim();
+ const blocks=value.split(/\n[ \t]*\n|\n/).map(part=>part.trim()).filter(Boolean),out:string[]=[];
+ for(const block of blocks){const sentences=block.match(/[^。！？!?]+[。！？!?]*/g)||[block];let paragraph='';for(const sentence of sentences){if(paragraph.length>=130){out.push(paragraph.trim());paragraph='';}paragraph+=sentence;}if(paragraph.trim())out.push(paragraph.trim());}
+ return out.join('\n\n');
+}

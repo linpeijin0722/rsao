@@ -1,4 +1,6 @@
 "use client";
+import AutoTextNote from "./AutoTextNote";
+import {markAutoRows} from "@/lib/auto-generated";
 import {recoveryWritingText} from "@/lib/writing-draft-recovery";
 import PastLifeStudio from "./PastLifeStudio";
 import {safeQuestionAnswer,pastLifeAdviceParts,mergePastLifeAdvice,type PastLifeDraft} from "@/lib/past-life-draft";
@@ -80,12 +82,14 @@ type Section = {
   previousLocation?: PreviousLocation | null;
 };
 type Draft = {
+  autoText?:string;
   selections: Record<string, string[]>;
   phraseIds: string[];
   answer: string;
   completed?: boolean;
 };
 type SectionDraft = {
+  autoText?:string;
   pastLife?: PastLifeDraft;
   annualState?: AnnualState;
   annualDirtyAges?: number[];
@@ -188,8 +192,8 @@ export default function QuickConsultationReply({
     } | null>(null),
     [detailVersion, setDetailVersion] = useState(0),
     [helpOpen, setHelpOpen] = useState<Record<string, boolean>>({}),
-    [drafts, setDrafts] = useState<Record<string, Draft>>({}),
-    [sectionDrafts, setSectionDrafts] = useState<Record<string, SectionDraft>>(
+    [drafts, setDraftsRaw] = useState<Record<string, Draft>>({}),
+    [sectionDrafts, setSectionDraftsRaw] = useState<Record<string, SectionDraft>>(
       {},
     ),
     [manualSectionReplies, setManualSectionReplies] = useState<Record<string, string>>({}),
@@ -268,11 +272,16 @@ export default function QuickConsultationReply({
       .finally(() => {if(!cancelled)setLoading(false)});
     return () => {cancelled=true;Object.values(sectionTimers.current).forEach(clearTimeout);};
   }, [bookingNo, documentId, initialAccessToken, externalItemCode, externalSlotIndex]);
+  const manualInput=useRef(false);
+  function setDrafts(action:import("react").SetStateAction<Record<string,Draft>>){const manual=manualInput.current;setDraftsRaw(previous=>typeof action==='function'?markAutoRows(previous,action(previous),manual):action);}
+  function setSectionDrafts(action:import("react").SetStateAction<Record<string,SectionDraft>>){const manual=manualInput.current;setSectionDraftsRaw(previous=>typeof action==='function'?markAutoRows(previous,action(previous),manual):action);}
   const [resumeField,setResumeField]=useState<number|null>(null),[expandedCards,setExpandedCards]=useState<number[]>([]);
   const writingRoot=useRef<HTMLDivElement|null>(null),restoredFocus=useRef(false);
+  const [manualAutoTexts,setManualAutoTexts]=useState<Record<string,string>>({});
   const [recoveryDrafts,setRecoveryDrafts]=useState<any[]>([]);
-  const writingPayload={recoveryDrafts,version:1,documentShape:JSON.stringify({sections:(data?.sections||[]).map(s=>[s.slotIndex,s.itemCode,s.profileName,s.targetName]),questions:(data?.questions||[]).map(q=>[q.slotIndex,q.profileName,q.question])}),view,activeQuestion,activeSection,activeCategory,sectionCategory,locationMode,locationHall,reincarnatedAs,reincarnatedKind,reincarnatedPlace,reincarnatedAge,infantYears,dateResultRows,dateTimeSupplements,partner2Enabled,partner2Selections,romanceAges,divorceAges,customDeity,elementAccentSelections,spiritualDetails,worshipDeities,namingRows,openPanels,drafts,sectionDrafts,manualSectionReplies,activeInfantBySection,resumeField,expandedCards,sectionSelections:sectionSelections.current,deceasedDetails:deceasedDetails.current};
+  const writingPayload={manualAutoTexts,recoveryDrafts,version:1,documentShape:JSON.stringify({sections:(data?.sections||[]).map(s=>[s.slotIndex,s.itemCode,s.profileName,s.targetName]),questions:(data?.questions||[]).map(q=>[q.slotIndex,q.profileName,q.question])}),view,activeQuestion,activeSection,activeCategory,sectionCategory,locationMode,locationHall,reincarnatedAs,reincarnatedKind,reincarnatedPlace,reincarnatedAge,infantYears,dateResultRows,dateTimeSupplements,partner2Enabled,partner2Selections,romanceAges,divorceAges,customDeity,elementAccentSelections,spiritualDetails,worshipDeities,namingRows,openPanels,drafts,sectionDrafts,manualSectionReplies,activeInfantBySection,resumeField,expandedCards,sectionSelections:sectionSelections.current,deceasedDetails:deceasedDetails.current};
   const writingDraft=useWritingDraft({bookingNo,documentId,scope:`${externalItemCode}:${externalSlotIndex}`,accessToken},writingPayload,Boolean(data)&&!loading,(value)=>{
+    if(value.manualAutoTexts)setManualAutoTexts(value.manualAutoTexts);
     if(Array.isArray(value.recoveryDrafts))setRecoveryDrafts(value.recoveryDrafts);
     if(Object.prototype.hasOwnProperty.call(value,"view"))setView(data?.sections.some(s=>s.itemCode.startsWith("past-life-"))?"section":value.view);
     if(Object.prototype.hasOwnProperty.call(value,"activeQuestion"))setActiveQuestion(value.activeQuestion);
@@ -1362,7 +1371,7 @@ export default function QuickConsultationReply({
     return <AiAnswerChoices hasReference={hasReference} key={`ai:${key}`} fingerprint={JSON.stringify([Object.fromEntries(Object.entries(sectionDrafts).map(([k,row])=>[k,row.answer])),section?.slotIndex])} generate={(direction)=>post({mode:"ai_question_choices",direction,questionSlotIndex:q?.slotIndex,sectionSlotIndex:q?undefined:replySection?.slotIndex,question:questionText,currentAnswer:answer,sectionReplies:sectionDrafts})} onChoose={(_,next)=>{
       if(q&&view==="question")setEditing(true);
       if(q)setDrafts(c=>({...c,[key]:{selections:c[key]?.selections||{},phraseIds:[],answer:next,completed:true}}));
-      else setManualSectionReplies(c=>({...c,[key]:next}));
+      else {setManualSectionReplies(c=>({...c,[key]:next}));setManualAutoTexts(c=>({...c,[key]:next}));}
       setWritten(false);return true;
     }}/>;
   };
@@ -1382,13 +1391,13 @@ export default function QuickConsultationReply({
       const manualKey = `manual:${replySection.slotIndex}:${label}:${questionText}`;
       return (
         <div className="quickReplyInlineAdvice quickReplySectionManualReply">
-          {aiForReply(undefined,manualKey,questionText||label,replySection)}
+          {aiForReply(undefined,manualKey,questionText||label,replySection)}<AutoTextNote value={manualSectionReplies[manualKey]||''} autoText={manualAutoTexts[manualKey]}/>
           <textarea
             rows={1}
             value={manualSectionReplies[manualKey] || ""}
             placeholder={`請填寫「${label}」的回答`}
             onChange={(event) => {
-              setManualSectionReplies((current) => ({ ...current, [manualKey]: event.target.value }));
+              setManualSectionReplies((current) => ({ ...current, [manualKey]: event.target.value }));setManualAutoTexts(c=>({...c,[manualKey]:''}));
               setWritten(false);
             }}
           />
@@ -1398,7 +1407,7 @@ export default function QuickConsultationReply({
     const key = String(adviceQuestion.slotIndex);
     return (
       <div className="quickReplyInlineAdvice">
-        {aiForReply(adviceQuestion)}
+        {aiForReply(adviceQuestion)}<AutoTextNote value={drafts[key]?.answer||''} autoText={drafts[key]?.autoText}/>
         <textarea
           rows={1}
           value={drafts[key]?.answer || ""}
@@ -1492,7 +1501,7 @@ export default function QuickConsultationReply({
     card.classList.toggle("expanded");
   };
   return (
-    <div ref={writingRoot} onClickCapture={()=>setTimeout(()=>{const cards=Array.from(writingRoot.current?.querySelectorAll('.quickReplySpecialField,.quickReplySpiritCard,.quickReplyHelpCard')||[]);setExpandedCards(cards.flatMap((card,index)=>card.classList.contains('expanded')?[index]:[]));},0)} onFocusCapture={event=>{const field=event.target as HTMLElement;if(field.matches('textarea,input:not([type=hidden]),select'))setResumeField(Array.from(writingRoot.current?.querySelectorAll('textarea,input:not([type=hidden]),select')||[]).indexOf(field));}} className={`quickReplyBackdrop${standalone ? " standalone" : ""}${embedded ? " embedded" : ""}`}>
+    <div ref={writingRoot} onInputCapture={()=>{manualInput.current=true;queueMicrotask(()=>{manualInput.current=false;});}} onClickCapture={()=>setTimeout(()=>{const cards=Array.from(writingRoot.current?.querySelectorAll('.quickReplySpecialField,.quickReplySpiritCard,.quickReplyHelpCard')||[]);setExpandedCards(cards.flatMap((card,index)=>card.classList.contains('expanded')?[index]:[]));},0)} onFocusCapture={event=>{const field=event.target as HTMLElement;if(field.matches('textarea,input:not([type=hidden]),select'))setResumeField(Array.from(writingRoot.current?.querySelectorAll('textarea,input:not([type=hidden]),select')||[]).indexOf(field));}} className={`quickReplyBackdrop${standalone ? " standalone" : ""}${embedded ? " embedded" : ""}`}>
       <section className="quickReplyPanel" role="dialog" aria-modal="true">
         <header>
           <div>
@@ -1570,7 +1579,7 @@ export default function QuickConsultationReply({
                   ))}
               </>}
               {writingDraft.ready&&view==="section"&&section?.itemCode.startsWith("past-life-")&&<PastLifeStudio key={`past:${section.slotIndex}:${section.profileName}:${section.targetName}`} scope={`${section.slotIndex}:${section.profileName}:${section.targetName}`} value={sectionDraft.pastLife}
-                overview={pastLifeAdviceParts(sectionDraft.answer||'').overview} questionAnswers={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.answer]))} relationship={section.itemCode==='past-life-relationship'} questions={data.questions.filter(q=>q.itemCode===section.itemCode&&q.profileName===section.profileName)}
+                questionAutoTexts={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.autoText||'']))} advice={pastLifeAdviceParts(sectionDraft.answer||'').advice} overview={pastLifeAdviceParts(sectionDraft.answer||'').overview} questionAnswers={Object.fromEntries(Object.entries(drafts).map(([key,row])=>[key,row.answer]))} relationship={section.itemCode==='past-life-relationship'} questions={data.questions.filter(q=>q.itemCode===section.itemCode&&q.profileName===section.profileName)}
                 generate={body=>post({...body,sectionSlotIndex:section.slotIndex})}
                 onChange={patch=>{setSectionDrafts(current=>{const old=current[sectionKey]||{optionIds:[],phraseIds:[],answer:'',completed:false};return {...current,[sectionKey]:{...old,pastLife:{fields:{era:'',gender:'',identity:'',marriage:'',children:'',personality:'',hasEvents:'',events:''},story:'',...old.pastLife,...patch}}};});setWritten(false);}}
                 onChoose={(key,text)=>{if(key.startsWith('q:')){const index=key.slice(2);setDrafts(current=>({...current,[index]:{...(current[index]||{selections:{},phraseIds:[]}),answer:text,completed:true}}));}
@@ -3262,6 +3271,7 @@ export default function QuickConsultationReply({
                             <span>{editing ? "直接修改中" : "可繼續複選"}</span>
                           )}
                         </div>
+                        <AutoTextNote value={sectionDraft.answer||''} autoText={sectionDraft.autoText}/>
                         {editing ? (
                           <textarea
                             value={sectionDraft.answer}
@@ -3456,6 +3466,7 @@ export default function QuickConsultationReply({
                         <div>
                           {aiForReply(question)}
                         </div>
+                        <AutoTextNote value={draft.answer||''} autoText={draft.autoText}/>
                         {editing || question.manualOnly || !draft.answer ? (
                           <textarea
                             value={draft.answer}
