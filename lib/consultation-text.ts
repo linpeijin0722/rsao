@@ -52,11 +52,10 @@ export function orderConsultationQuestionPairs(value:string){
  return normalizeConsultationText(lines.flatMap((line,index)=>insert.has(index)?[insert.get(index)!]:deleted.has(index)?[]:[line]).join('\n'));
 }
 export function prepareConsultationPolishText(value:string){return normalizeConsultationAgeLists(orderConsultationQuestionPairs(normalizeConsultationText(value)));}
-/** Repair only a single person's name, using the current document as authority. */
+/** Identify a single name-only difference; keep the explicitly selected wording. */
 export function consultationNameCorrection(source:string,selected:string){
  const expected=consultationReturnHeadings(source),actual=consultationReturnHeadings(selected);if(expected.length!==1||actual.length!==1||expected[0]===actual[0])return null;
  const parse=(heading:string)=>/^([^【]+)【([^】]+)】$/.exec(heading),current=parse(expected[0]),previous=parse(actual[0]);
  if(!current||!previous||current[2]!==previous[2]||/[&＆、]/.test(current[1]+previous[1]))return null;
- let changed=false;const content=selected.replace(/^[ \t\u00a0\u3000]*[^\n【】《》]+【[^】\n]+】[ \t\u00a0\u3000]*$/gm,line=>{if(consultationReturnHeadings(line)[0]!==actual[0])return line;changed=true;return expected[0];});
- return changed?{previousName:previous[1],currentName:current[1],itemLabel:current[2],content}:null;
+ return {previousName:previous[1],currentName:current[1],itemLabel:current[2],content:selected};
 }

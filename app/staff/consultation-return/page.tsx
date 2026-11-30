@@ -13,7 +13,7 @@ type Preview = { bookingNo:string; customerName:string; lineDisplayName:string; 
 type SendMode = "immediate" | "scheduled";
 type PolishIssue = { originalText:string; action:"removed"|"kept"; reason:string; restored?:boolean };
 type PolishVersion = { id:string; label:string; content:string; changeSummary:string[]; suspectedIssues:PolishIssue[]; manuallyEdited?:boolean };
-type SendSnapshotItem = { index:number; itemTitle:string; versionId:string; versionLabel:string; content:string };
+type SendSnapshotItem = { index:number; itemTitle:string; versionId:string; versionLabel:string; content:string; nameChangeConfirmation?:{sourceContent:string;content:string} };
 const normalizeDraft=normalizeConsultationText;
 function reviewVersion(version:PolishVersion|undefined){return version?{...version,...summarizeConsultationPolish(version.content,version.changeSummary,version.suspectedIssues)}:undefined;}
 
@@ -90,7 +90,7 @@ export default function ConsultationReturnPage(){
 
   const toggle=(index:number)=>setSelected(value=>value.includes(index)?value.filter(x=>x!==index):[...value,index].sort((a,b)=>a-b));
   const versionFor=(index:number)=>{const rows=versions[index]||[];return rows.find(version=>version.id===(activeVersionIds[index]||"original"))||rows[0]};
-  const makeSnapshot=()=>data?data.items.filter(entry=>selectedSet.has(entry.index)).map(entry=>{const version=versionFor(entry.index);return{index:entry.index,itemTitle:entry.itemTitle,versionId:version?.id||"original",versionLabel:version?.label||"原始版本",content:normalizeDraft(version?.content||entry.content)}}):[];
+  const makeSnapshot=():SendSnapshotItem[]=>data?data.items.filter(entry=>selectedSet.has(entry.index)).map(entry=>{const version=versionFor(entry.index);return{index:entry.index,itemTitle:entry.itemTitle,versionId:version?.id||"original",versionLabel:version?.label||"原始版本",content:normalizeDraft(version?.content||entry.content)}}):[];
   const identityProblem=(index:number,content:string)=>{
     const source=data?.items.find(entry=>entry.index===index);
     if(!source)return "找不到文件項目";
@@ -98,13 +98,13 @@ export default function ConsultationReturnPage(){
     return expected.length&&JSON.stringify(expected)===JSON.stringify(actual)?"":`文件標題：${expected.join("、")||"未辨識"}；所選版本：${actual.join("、")||"未辨識"}`;
   };
   const openFinalConfirmation=(mode:SendMode)=>{
-    const snapshot=makeSnapshot();if(!snapshot.length)return alert("請至少選擇一個項目");const corrections:{index:number;versionId:string;content:string}[]=[];
+    const snapshot=makeSnapshot();if(!snapshot.length)return alert("請至少選擇一個項目");
     for(const entry of snapshot){if(!identityProblem(entry.index,entry.content))continue;const source=data?.items.find(row=>row.index===entry.index),correction=source&&consultationNameCorrection(source.content,entry.content);
       if(!correction){setActive(selectedItems.findIndex(row=>row.index===entry.index));alert(`項目 ${entry.index} 的項目種類或對象無法核對，請修正後再確認；其他草稿會保留。${identityProblem(entry.index,entry.content)}`);return;}
-      if(!window.confirm(`項目 ${entry.index}「${correction.itemLabel}」姓名不同：\n所選版本：${correction.previousName}\n目前 Google 文件：${correction.currentName}\n\n是否使用文件目前的姓名「${correction.currentName}」，更新本次回覆並繼續確認？`))return;
-      entry.content=correction.content;corrections.push({index:entry.index,versionId:entry.versionId,content:entry.content});
+      if(!window.confirm(`項目 ${entry.index}「${correction.itemLabel}」姓名不同：\n所選版本：${correction.previousName}\n目前 Google 文件：${correction.currentName}\n\n是否保留所選版本的姓名「${correction.previousName}」回傳，並繼續最後確認？（Google 文件姓名不會被修改）`))return;
+      entry.nameChangeConfirmation={sourceContent:source!.content,content:entry.content};
     }
-    if(corrections.length)setVersions(current=>{const next={...current};for(const change of corrections)next[change.index]=(current[change.index]||[]).map(row=>row.id===change.versionId?{...row,content:change.content,manuallyEdited:true}:row);return next;});
+
     setSendSnapshot(snapshot);setConfirmMode(mode);
   };
 
@@ -122,7 +122,7 @@ export default function ConsultationReturnPage(){
     if(!data||sending||linksBusy||!sendSnapshot.length)return;setSending(true);
     try{
       const editedItems=Object.fromEntries(sendSnapshot.map(entry=>[entry.index,entry.content]));
-      const response=await fetch("/api/staff/consultation-return",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sourceItems:data.items.map(item=>({index:item.index,content:item.content})),mode,bookingNo:data.bookingNo,documentId:data.documentId,selectedIndexes:sendSnapshot.map(entry=>entry.index),editedItems,confirmedVersions:sendSnapshot.map(entry=>({index:entry.index,versionId:entry.versionId,versionLabel:entry.versionLabel,content:entry.content})),skipCarousel,scheduledAt:mode==="scheduled"?scheduledValue.toISOString():undefined})});
+      const response=await fetch("/api/staff/consultation-return",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({sourceItems:data.items.map(item=>({index:item.index,content:item.content})),mode,bookingNo:data.bookingNo,documentId:data.documentId,selectedIndexes:sendSnapshot.map(entry=>entry.index),editedItems,confirmedVersions:sendSnapshot.map(entry=>({index:entry.index,versionId:entry.versionId,versionLabel:entry.versionLabel,content:entry.content,nameChangeConfirmation:entry.nameChangeConfirmation})),skipCarousel,scheduledAt:mode==="scheduled"?scheduledValue.toISOString():undefined})});
       const result=await response.json();if(!response.ok)throw new Error(result.error||"回傳失敗");
       if(mode==="immediate")setData(current=>current?{...current,returnedAt:result.returnedAt||current.returnedAt}:current);
       setVersions(current=>{const next={...current};for(const sent of sendSnapshot){const chosen=(current[sent.index]||[]).find(version=>version.id===sent.versionId);next[sent.index]=[{...(chosen||{id:sent.versionId,label:sent.versionLabel,changeSummary:[],suspectedIssues:[]}),content:sent.content}]};return next});

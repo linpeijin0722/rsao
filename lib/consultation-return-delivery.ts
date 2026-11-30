@@ -1,4 +1,4 @@
-import {consultationReturnHeadings} from "@/lib/consultation-text";
+import {consultationNameCorrection,consultationReturnHeadings} from "@/lib/consultation-text";
 import { adminSupabase } from "@/lib/supabase";
 import {
   getConsultationReturnPreview,
@@ -18,7 +18,7 @@ export type PreparedConsultationReturn = {
   videoSlotStart?: string | null;
   skipCarousel: boolean;
   items: Array<{
-    index: number; itemTitle: string; content: string; sourceContent?:string;
+    index: number; itemTitle: string; content: string; sourceContent?:string; nameChangeConfirmation?:{sourceContent:string;content:string};
     bookingDetailId?: string; itemId?: string; profileId?: string; targetProfileId?: string | null; consultationCreatedAt?: string | null;
   }>;
 };
@@ -101,6 +101,7 @@ export async function prepareConsultationReturn(args: {
   editedItems: unknown;
   skipCarousel: boolean;
   sourceItems?: {index:number;content:string}[];
+  nameChanges?:{index:number;sourceContent:string;content:string}[];
 }) {
   const selected = Array.isArray(args.selectedIndexes)
     ? [...new Set(args.selectedIndexes.map((value: unknown) => Number(value)).filter((value: number) => Number.isInteger(value) && value > 0))]
@@ -121,6 +122,10 @@ export async function prepareConsultationReturn(args: {
   const items = correctReturnHeadings(freshItems, bindings).filter((item) => selected.includes(item.index)).map((item) => ({
     ...item,
     sourceContent:item.content,
+    nameChangeConfirmation:args.nameChanges?.find(row=>row.index===item.index)?{
+      sourceContent:normalizeConsultationReturnText(args.nameChanges.find(row=>row.index===item.index)!.sourceContent),
+      content:normalizeConsultationReturnText(args.nameChanges.find(row=>row.index===item.index)!.content),
+    }:undefined,
     content: normalizeConsultationReturnText(
       Object.prototype.hasOwnProperty.call(editedItems, String(item.index))
         ? String(editedItems[String(item.index)] || "")
@@ -193,13 +198,15 @@ export async function deliverPreparedConsultationReturn(payload: PreparedConsult
   return { returnedAt, messageCount };
 }
 
-export function assertReturnIdentity(items:{index:number;content:string;sourceContent?:string}[],fresh:{index:number;content:string;parseWarning?:string}[]){
+export function assertReturnIdentity(items:{index:number;content:string;sourceContent?:string;nameChangeConfirmation?:{sourceContent:string;content:string}}[],fresh:{index:number;content:string;parseWarning?:string}[]){
  const headings=consultationReturnHeadings;
  for(const item of items){
   const source=fresh.find(row=>row.index===item.index);
   if(!source||source.parseWarning)throw Error(`項目 ${item.index} 的文件對應已改變，請重新整理並核對，未傳送。`);
   const expected=headings(source.content),actual=headings(item.content);
-  if(expected.length===0||JSON.stringify(expected)!==JSON.stringify(actual))throw Error(`項目 ${item.index} 姓名或項目標籤與 Google 文件不符，未傳送。文件標題：${expected.join("、").slice(0,120)||"未辨識"}；所選版本：${actual.join("、").slice(0,120)||"未辨識"}。請切換原始版本或修正正式標題後再確認。`);
+  const approval=item.nameChangeConfirmation;
+  const approvedNameOnly=approval&&normalizeConsultationReturnText(approval.sourceContent)===normalizeConsultationReturnText(source.content)&&normalizeConsultationReturnText(approval.content)===normalizeConsultationReturnText(item.content)&&consultationNameCorrection(source.content,item.content)!==null;
+  if((expected.length===0||JSON.stringify(expected)!==JSON.stringify(actual))&&!approvedNameOnly)throw Error(`項目 ${item.index} 姓名或項目標籤與 Google 文件不符，未傳送。文件標題：${expected.join("、").slice(0,120)||"未辨識"}；所選版本：${actual.join("、").slice(0,120)||"未辨識"}。請切換原始版本或修正正式標題後再確認。`);
   if(item.sourceContent!==undefined&&normalizeConsultationReturnText(item.sourceContent)!==normalizeConsultationReturnText(source.content))throw Error(`項目 ${item.index} 的 Google 文件已更新，請取消舊排程並重新核對內容，未傳送。`);
  }
  for(let i=0;i<items.length;i++)for(let j=0;j<i;j++){

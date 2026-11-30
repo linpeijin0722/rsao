@@ -36,7 +36,7 @@ export async function POST(request: NextRequest) {
     if(!Array.isArray(body.sourceItems)||!body.sourceItems.every((item:any)=>Number.isInteger(item?.index)&&typeof item?.content==='string'))return NextResponse.json({error:'請重新整理回傳頁，核對最新文件後再傳送'},{status:400});
     const mode = body.mode === "scheduled" ? "scheduled" : "immediate";
     const confirmedVersions = Array.isArray(body.confirmedVersions) ? body.confirmedVersions.map((entry: any) => ({
-      index: Number(entry?.index), versionId: String(entry?.versionId || ""), versionLabel: String(entry?.versionLabel || ""), content: String(entry?.content || "").trim(),
+      index: Number(entry?.index), versionId: String(entry?.versionId || ""), versionLabel: String(entry?.versionLabel || ""), content: String(entry?.content || "").trim(), nameChangeConfirmation:entry?.nameChangeConfirmation&&typeof entry.nameChangeConfirmation.sourceContent==='string'&&typeof entry.nameChangeConfirmation.content==='string'?{sourceContent:entry.nameChangeConfirmation.sourceContent,content:entry.nameChangeConfirmation.content}:undefined,
     })).filter((entry: any) => Number.isFinite(entry.index) && entry.content) : [];
     if (!confirmedVersions.length) return NextResponse.json({ error: "缺少已確認的傳送版本，請重新開啟最後確認畫面" }, { status: 400 });
     if (new Set(confirmedVersions.map((entry: any) => entry.index)).size !== confirmedVersions.length)
@@ -47,6 +47,7 @@ export async function POST(request: NextRequest) {
       editedItems: Object.fromEntries(confirmedVersions.map((entry: any) => [entry.index, entry.content])),
       skipCarousel: body.skipCarousel === true,
       sourceItems:body.sourceItems,
+      nameChanges:confirmedVersions.flatMap((entry:any)=>entry.nameChangeConfirmation?[{index:entry.index,...entry.nameChangeConfirmation}]:[]),
     });
     if (mode === "scheduled") {
       const scheduledFor = parseTaipeiDateTime(String(body.scheduledAt || ""));
