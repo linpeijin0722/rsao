@@ -15,7 +15,7 @@ test('text deadline is next Taiwan calendar day noon, including UTC midnight bou
 });
 test('video begins seven calendar dates before appointment, retains overdue missing data',()=>{
   const b=booking({consultation_methods:{code:'video'},slot_start:'2026-10-20T18:30:00+08:00'});
-  assert.equal(pending(b,'2026-10-12T15:59:59Z').length,0);
+  assert.equal(pending(b,'2026-10-12T15:59:59Z').filter(row=>row.kind==='video').length,0);assert.ok(pending(b,'2026-10-12T15:59:59Z').some(row=>row.kind==='video-unwritten'));
   assert.equal(pending(b,'2026-10-12T16:00:00Z')[0].kind,'video');
   assert.equal(pending(b,'2026-10-21T00:00:00Z').length,1);
 });

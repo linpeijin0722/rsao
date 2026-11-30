@@ -1,12 +1,14 @@
 "use client";
 import { useEffect, useState, type ReactNode } from "react";
-import { pendingBookings, resultReturnedAt, type PendingKind } from "@/lib/staff-pending";
+import { videoDaysUntil,videoDayTone,pendingBookings, resultReturnedAt, type PendingKind } from "@/lib/staff-pending";
 import { parseTaipeiDateTime } from "@/lib/taipei-time";
 import "./pending-work.css";
 
 const format = (value: string | number) => new Intl.DateTimeFormat("zh-TW", {
   timeZone: "Asia/Taipei", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false,
 }).format(typeof value === "number" ? new Date(value) : parseTaipeiDateTime(value));
+
+export function VideoCountdown({slotStart,now}:{slotStart:string;now:number}){const days=videoDaysUntil(slotStart,now);if(days===null)return null;return <b className="videoPendingCountdown">{days===0?<span className="videoPendingNumber urgent">今天</span>:<><span className={'videoPendingNumber '+videoDayTone(days)}>{days}</span> 天後</>}視訊</b>;}
 
 export function ResultReturnStatus({ booking, warning, onManual, busy }: { booking: any; warning?: string; onManual?: (booking: any) => void; busy?: boolean }) {
   const value = resultReturnedAt(booking);
@@ -19,6 +21,7 @@ export function ResultReturnStatus({ booking, warning, onManual, busy }: { booki
 
 const categories: { kind: PendingKind; title: string; description: string }[] = [
   { kind: "payment", title: "待核帳", description: "用戶已回報轉帳、尚未確認入帳的訂單。點選核帳查看轉帳資料。" },
+  {kind:"video-unwritten",title:"視訊尚未寫單",description:"未來已付款的視訊，只要諮詢結果尚未回傳就列入；已填資料也會顯示。天數依台灣日期計算。"},
   { kind: "video", title: "視訊待補資料", description: "視訊日前 7 天起仍未收到資料；已過視訊時間的未處理訂單也會保留。" },
   { kind: "text", title: "文字待補資料", description: "付款隔天中午 12:00 起，仍未收到問事資料。" },
   { kind: "result", title: "結果待回傳", description: "收到問事資料已滿 14 天，尚無結果回傳紀錄。手動收件以註記時間起算。" },
@@ -31,12 +34,12 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
   onPayment: (booking: any) => void;
   documentActions: (booking: any) => ReactNode; onRefresh: () => Promise<void>; warning: string; loading: boolean;
 }) {
-  const [kind, setKind] = useState<PendingKind>("video");
+  const [kind, setKind] = useState<PendingKind>("video-unwritten");
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
   const all = pendingBookings(bookings, now), entries = all.filter(entry => entry.kind === kind);
   return <section className="pendingWork" aria-labelledby="pending-work-title" aria-busy={loading}>
-    <header><div><h2 id="pending-work-title">待處理區 <span>{all.length} 筆</span></h2><p>依台灣時間判斷・完成處理並更新後自動移出</p></div>
+    <header><div><h2 id="pending-work-title">待處理區 <span>{new Set(all.map(entry=>entry.booking.id||entry.booking.booking_no)).size} 筆</span></h2><p>依台灣時間判斷・完成處理並更新後自動移出</p></div>
       <button type="button" disabled={loading} onClick={() => void onRefresh()}>{loading ? "更新中…" : "重新整理狀態"}</button></header>
     <div className="pendingWorkTabs" role="group" aria-label="待處理類型">{categories.map(category =>
       <button type="button" key={category.kind} aria-pressed={kind === category.kind} onClick={() => setKind(category.kind)}>
@@ -51,13 +54,13 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
         {booking.customers?.line_picture_url && <img src={booking.customers.line_picture_url} alt=""/>}
         <span>{[booking.customers?.line_display_name, booking.customers?.full_name].filter(Boolean).join("｜") || "未填姓名"}</span>
       </button>
-      <div className="pendingWorkTiming"><b className={kind === "result" ? "pendingWorkDays" : undefined}>{kind === "special" ? "特殊情況待處理" : kind === "payment" ? `待核帳｜末五碼 ${booking.transfer_account_last5 || "未填"}` : kind === "video" ? `視訊時間：${format(booking.slot_start)}` : kind === "text" ? `付款時間：${format(booking.paid_at)}` : kind === "newborn" ? `付款時間：${format(booking.paid_at || booking.created_at)}` : `收到資料後第 ${Math.max(0, Math.floor((now - parseTaipeiDateTime(booking.data_submitted_at).getTime()) / 86400000))} 天`}</b>
+      <div className="pendingWorkTiming">{kind==="video-unwritten"&&<VideoCountdown slotStart={booking.slot_start} now={now}/>}<b className={kind === "result" ? "pendingWorkDays" : undefined}>{kind === "video-unwritten" ? `視訊時間：${format(booking.slot_start)}` : kind === "special" ? "特殊情況待處理" : kind === "payment" ? `待核帳｜末五碼 ${booking.transfer_account_last5 || "未填"}` : kind === "video" ? `視訊時間：${format(booking.slot_start)}` : kind === "text" ? `付款時間：${format(booking.paid_at)}` : kind === "newborn" ? `付款時間：${format(booking.paid_at || booking.created_at)}` : `收到資料後第 ${Math.max(0, Math.floor((now - parseTaipeiDateTime(booking.data_submitted_at).getTime()) / 86400000))} 天`}</b>
         {kind === "payment" && <span>回報金額：NT$ {Number(booking.transfer_amount || 0).toLocaleString("zh-TW")}</span>}
-        {kind !== "result" && <span>列入待處理：{format(dueAt)}</span>}
+        {kind !== "result" && kind!=="video-unwritten" && <span>列入待處理：{format(dueAt)}</span>}
         {kind === "video" && parseTaipeiDateTime(booking.slot_start).getTime() < now && <em>已過視訊時間，仍待補資料</em>}</div>
       <div className="pendingWorkSubmission">{submissionStatus(booking)}</div>
       <div className="pendingWorkOrder"><small>{booking.booking_no}</small></div>
-      <div className="pendingWorkActions">{kind === "special" ? <><p className="pendingSpecialPreview">{booking.special_note?.content}</p>{documentActions(booking)}</> : kind === "payment" ? <button type="button" onClick={() => onPayment(booking)}>核帳／查看轉帳資料</button> : kind === "result" || kind === "newborn" ? <>{documentActions(booking)}<button type="button" disabled={manualBusy} onClick={() => onManualResult(booking)}>標記結果已回傳</button></> : <span>—</span>}</div>
+      <div className="pendingWorkActions">{kind === "special" ? <><p className="pendingSpecialPreview">{booking.special_note?.content}</p>{documentActions(booking)}</> : kind === "payment" ? <button type="button" onClick={() => onPayment(booking)}>核帳／查看轉帳資料</button> : kind === "video-unwritten" || kind === "result" || kind === "newborn" ? <>{documentActions(booking)}<button type="button" disabled={manualBusy} onClick={() => onManualResult(booking)}>標記結果已回傳</button></> : <span>—</span>}</div>
     </article>)}</div>
     {!entries.length && <p className="pendingWorkEmpty">{loading ? "正在更新訂單與回傳狀態…" : "此類目前沒有待處理訂單"}</p>}
   </section>;
