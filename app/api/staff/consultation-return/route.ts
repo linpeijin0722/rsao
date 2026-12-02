@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { isAdminSession } from "@/lib/admin-session";
 import { adminSupabase } from "@/lib/supabase";
-import { getConsultationReturnPreview } from "@/lib/google-consultation-docs";
+import { refreshConsultationNotebook,getConsultationReturnPreview } from "@/lib/google-consultation-docs";
 import { returnItemBindings, correctReturnHeadings, bookingForConsultationReturn, deliverPreparedConsultationReturn, prepareConsultationReturn } from "@/lib/consultation-return-delivery";
 
 export async function GET(request: NextRequest) {
@@ -55,6 +55,7 @@ export async function POST(request: NextRequest) {
       if (![0, 30].includes(scheduledFor.getUTCMinutes()) || scheduledFor.getUTCSeconds() !== 0)
         return NextResponse.json({ error: "排程時間只能選擇整點或半點（00／30 分）" }, { status: 400 });
       if (scheduledFor.getTime() <= Date.now() + 30_000) return NextResponse.json({ error: "排程時間必須晚於現在，請重新選擇" }, { status: 400 });
+      try{await refreshConsultationNotebook(prepared.documentId);}catch(error){throw Error('諮詢單連結更新失敗，尚未建立排程：'+(error instanceof Error?error.message:'請重試'));}
       const { data: schedule, error } = await adminSupabase().from("consultation_return_schedules").insert({
         booking_no: prepared.bookingNo, document_id: prepared.documentId,
         scheduled_for: scheduledFor.toISOString(), payload: prepared,

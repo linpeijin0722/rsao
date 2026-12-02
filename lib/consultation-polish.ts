@@ -62,3 +62,18 @@ export function consultationIssueRanges(content:string,issues:{originalText:stri
  });
  return ranges.sort((a,b)=>a.start-b.start||b.end-a.end).filter((range,index,all)=>index===0||range.start>=all[index-1].end);
 }
+
+export function consultationIssueIsLocated(content:string,issue:{originalText:string;action:string;restored?:boolean}){return consultationIssueRanges(content,[{...issue,action:'kept'}]).length>0;}
+/** Restore only original segments intersecting a kept quote that AI changed. */
+export function protectKeptConsultationSegments(plan:PolishPlan,rows:{id:number;content:string}[],issues:{originalText:string;action:string}[]){
+ const originals=new Map(plan.segments.map(row=>[row.id,row.content])),candidates=new Map(rows.map(row=>[row.id,row.content]));
+ const fragments:{id?:number;start:number;end:number;original:string;candidate:string}[]=[];let offset=0,source='';
+ for(const part of plan.parts){const value='literal'in part?part.literal:originals.get(part.id)||'';fragments.push({id:'id'in part?part.id:undefined,start:offset,end:offset+value.length,original:value,candidate:'literal'in part?part.literal:candidates.get(part.id)||''});source+=value;offset+=value.length;}
+ const protectedIds=new Set<number>();
+ for(const issue of issues){if(issue.action!=='kept'||!issue.originalText.trim())continue;
+  for(const match of consultationIssueRanges(source,[issue])){const affected=fragments.filter(range=>range.start<match.end&&range.end>match.start),before=affected.map(row=>row.original).join(''),after=affected.map(row=>row.candidate).join('');
+   if(consultationIssueRanges(after,[issue]).length<consultationIssueRanges(before,[issue]).length)for(const range of affected)if(range.id!==undefined)protectedIds.add(range.id);
+  }
+ }
+ return {rows:rows.map(row=>protectedIds.has(row.id)?{...row,content:originals.get(row.id)!}:row),protectedIds:[...protectedIds]};
+}

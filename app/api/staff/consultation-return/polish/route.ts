@@ -1,4 +1,4 @@
-import {planConsultationPolish,mergeConsultationPolish} from "@/lib/consultation-polish";
+import {consultationIssueIsLocated,protectKeptConsultationSegments,planConsultationPolish,mergeConsultationPolish} from "@/lib/consultation-polish";
 import { prepareConsultationPolishText,normalizeConsultationAgeLists,normalizeConsultationText, consultationStructure } from "@/lib/consultation-text";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
@@ -114,8 +114,10 @@ export async function POST(request: NextRequest) {
         throw new Error("AI 回覆內容不完整，已保留原始版本，請稍後再試。");
       break;
     }
+    const issues=parsed.suspectedIssues.map((issue:any)=>({originalText:String(issue?.originalText||''),action:issue?.action==='removed'?'removed':'kept',reason:String(issue?.reason||'')})).filter((issue:any)=>issue.originalText.trim());
+    const protectedPlan=protectKeptConsultationSegments(plan,parsed.segments,issues);
     const retainedIds:number[]=[];
-    let polished = normalizeConsultationAgeLists(mergeConsultationPolish(plan,parsed.segments,retainedIds));
+    let polished = normalizeConsultationAgeLists(mergeConsultationPolish(plan,protectedPlan.rows,retainedIds));
     if(JSON.stringify(consultationStructure(content))!==JSON.stringify(consultationStructure(polished))){
       // Never overwrite structural content, and do not ask users to repeat an identical request.
       polished=content;
@@ -124,11 +126,11 @@ export async function POST(request: NextRequest) {
     if (!polished) throw new Error("AI 沒有回傳文字，請再試一次");
     return NextResponse.json({
       ok: true, polished, elapsedMs:Date.now()-started,
-      changeSummary: [...layoutChanges,...(retainedIds.length
+      changeSummary: [...layoutChanges,...(protectedPlan.protectedIds.length?["疑似錯句已保留原段落，請人工核對；未自動改寫該段"]:[]),...(retainedIds.length
         ? [polished===content?"本次未套用潤飾，原文完整保留；請查看需確認段落":"已整理可安全套用的段落；涉及結構變更的段落保留原文，請查看提醒"]
         : [...(Array.isArray(parsed.changeSummary) ? parsed.changeSummary.map(String).filter(Boolean) : []),...(plan.removedEmptyAges.length?["移除未填寫的流年年齡列（原始版本保留）"]:[])] )],
       suspectedIssues: [
-        ...(Array.isArray(parsed.suspectedIssues) ? parsed.suspectedIssues.map((issue: any) => ({ originalText: String(issue?.originalText || ""), action: retainedIds.length||issue?.action!=="removed" ? "kept" : "removed", reason: String(issue?.reason || "") })).filter((issue: any) => issue.originalText) : []),
+        ...issues.map((issue:any)=>({...issue,action:consultationIssueIsLocated(polished,issue)?'kept':issue.action})),
         ...[...new Set(retainedIds)].map(id=>({originalText:plan.segments.find(segment=>segment.id===id)!.content.trim(),action:"kept",reason:"此段潤飾新增或改動了問題、人物標題或模板提示，已保留原文；其他安全段落可繼續使用。"}))
       ],
     });

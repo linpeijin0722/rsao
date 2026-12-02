@@ -2,6 +2,7 @@ import {consultationNameCorrection,consultationReturnHeadings} from "@/lib/consu
 import { adminSupabase } from "@/lib/supabase";
 import {
   getConsultationReturnPreview,
+  refreshConsultationNotebook,
   markConsultationResultReturned,
   moveConsultationDocumentToReturnedFolder,
   normalizeConsultationReturnText,
@@ -152,6 +153,10 @@ export async function deliverPreparedConsultationReturn(payload: PreparedConsult
   if(customer?.line_user_id!==payload.lineUserId)throw Error('回傳用戶與訂單不符，未傳送');
   const latest=await getConsultationReturnPreview(payload.documentId);
   assertReturnIdentity(payload.items,correctReturnHeadings(latest,await returnItemBindings(booking.id,latest.length)));
+  try{await refreshConsultationNotebook(payload.documentId);}catch(error){throw Error('諮詢單連結更新失敗，本次尚未傳送：'+(error instanceof Error?error.message:'請稍後重試'));}
+  // The link update must not hide a concurrent edit to the result itself.
+  const afterLinks=await getConsultationReturnPreview(payload.documentId);
+  assertReturnIdentity(payload.items,correctReturnHeadings(afterLinks,await returnItemBindings(booking.id,afterLinks.length)));
   let messageCount = 0;
   for (const item of payload.items) {
     const chunks = splitLineText(item.content);

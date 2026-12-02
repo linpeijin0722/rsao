@@ -36,7 +36,7 @@ const makeFlow=(content)=>{
  let pushes=0;
  const booking={id:'test-booking',booking_no:'TEST',customers:{line_user_id:'MOCK-ONLY'},consultation_methods:{code:'text'},booking_details:[{google_document_id:'TEST-DOC'}]};
  const db={from:table=>({select(){return this},eq(){return this},single:async()=>({data:booking}),order:async()=>({data:[]})})};
- const imports={'@/lib/consultation-text':helper.exports,'@/lib/supabase':{adminSupabase:()=>db},'@/lib/google-consultation-docs':{normalizeConsultationReturnText:s=>s.trim(),getConsultationReturnPreview:async()=>[{index:1,itemTitle:'測試項目',content}]},'@/lib/line-message':{pushLineText:async()=>{pushes++;throw Error('MOCK_DELIVERY_REACHED_NO_NETWORK')},pushConsultationResultCarousel:async()=>{throw Error('Unexpected carousel')}}};
+ const imports={'@/lib/consultation-text':helper.exports,'@/lib/supabase':{adminSupabase:()=>db},'@/lib/google-consultation-docs':{refreshConsultationNotebook:async()=>{},normalizeConsultationReturnText:s=>s.trim(),getConsultationReturnPreview:async()=>[{index:1,itemTitle:'測試項目',content}]},'@/lib/line-message':{pushLineText:async()=>{pushes++;throw Error('MOCK_DELIVERY_REACHED_NO_NETWORK')},pushConsultationResultCarousel:async()=>{throw Error('Unexpected carousel')}}};
  const context=vm.createContext({exports:{},require:name=>{if(!imports[name])throw Error('Unexpected import '+name);return imports[name]},console});
  vm.runInContext(ts.transpileModule(fs.readFileSync('lib/consultation-return-delivery.ts','utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS}}).outputText,context);
  return {api:context.exports,pushes:()=>pushes};
