@@ -1,6 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('fs'),vm=require('vm'),ts=require('typescript'),React=require('react'),{renderToStaticMarkup}=require('react-dom/server');
 const compile=file=>ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{target:ts.ScriptTarget.ES2020,module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.React}}).outputText;
-function load(file,imports={},globals={}){const c=vm.createContext({exports:{},require:n=>imports[n],...globals});vm.runInContext(compile(file),c);return c.exports}
+function load(file,imports={},globals={}){const c=vm.createContext({exports:{},require:n=>imports[n]||(n==='@/lib/openai-model-fallback'?load('lib/openai-model-fallback.ts',{},globals):undefined),...globals});vm.runInContext(compile(file),c);return c.exports}
 const time=load('lib/taipei-time.ts');
 test('single and merged urgent reminder keep Taiwan time, omit orders, sort earliest first',()=>{
  const {staffReminderText}=load('lib/staff-data-reminders.ts',{'./taipei-time':time});
@@ -46,5 +46,5 @@ test('AI request uses lower effort without changing model or bypassing structura
  const route=load('app/api/staff/consultation-return/polish/route.ts',{
   'next/server':{NextResponse:{json:(body,opts)=>({body,status:opts?.status||200})}},'next/headers':{cookies:async()=>({get:()=>({value:'session'})})},'@/lib/admin-session':{isAdminSession:()=>true},'@/lib/consultation-polish':{consultationIssueIsLocated:()=>false,protectKeptConsultationSegments:(plan,rows)=>({rows,protectedIds:[]}),planConsultationPolish:()=>({segments:[{id:1,content:'原文'}],removedEmptyAges:[]}),mergeConsultationPolish:()=> '潤飾文字'},'@/lib/consultation-text':{prepareConsultationPolishText:x=>x,normalizeConsultationAgeLists:x=>x,normalizeConsultationText:x=>x,consultationStructure:()=>['固定標題']}
  },{process:{env:{OPENAI_API_KEY:'fake-test-only'}},fetch:async(url,options)=>{sent=JSON.parse(options.body);return{ok:true,json:async()=>({output:[{content:[{type:'output_text',text:JSON.stringify(response)}]}]})}}});
- const result=await route.POST({json:async()=>({content:'原文'})});assert.equal(result.status,200);assert.equal(sent.model,'gpt-5-mini');assert.equal(sent.reasoning.effort,'low');assert.equal(result.body.polished,'潤飾文字');assert.ok(result.body.elapsedMs>=0);
+ const result=await route.POST({json:async()=>({content:'原文'})});assert.equal(result.status,200);assert.equal(sent.model,'gpt-6.1-terra');assert.equal(sent.reasoning.effort,'low');assert.equal(result.body.polished,'潤飾文字');assert.ok(result.body.elapsedMs>=0);
 });

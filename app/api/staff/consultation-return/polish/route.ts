@@ -1,3 +1,4 @@
+import {fetchOpenAIWithFallback} from "@/lib/openai-model-fallback";
 import {consultationIssueIsLocated,protectKeptConsultationSegments,planConsultationPolish,mergeConsultationPolish} from "@/lib/consultation-polish";
 import { prepareConsultationPolishText,normalizeConsultationAgeLists,normalizeConsultationText, consultationStructure } from "@/lib/consultation-text";
 import { NextRequest, NextResponse } from "next/server";
@@ -62,10 +63,10 @@ export async function POST(request: NextRequest) {
     const plan=planConsultationPolish(content);
     if(!plan.segments.length)return NextResponse.json({ok:true,polished:mergeConsultationPolish(plan,[]),changeSummary:[...layoutChanges,...(plan.removedEmptyAges.length?["移除未填寫的流年年齡列"]:[])],suspectedIssues:[]});
     const started=Date.now();
-    const model=process.env.OPENAI_POLISH_MODEL || "gpt-5-mini";
+    const model=process.env.OPENAI_POLISH_MODEL || "gpt-6.1-terra";
     let parsed: any;
     for (let attempt = 0; attempt < 2; attempt++) {
-      const response = await fetch("https://api.openai.com/v1/responses", {
+      const response = await fetchOpenAIWithFallback("https://api.openai.com/v1/responses", {
         method: "POST",
         headers: { Authorization: `Bearer ${apiKey}`, "content-type": "application/json" },
         body: JSON.stringify({

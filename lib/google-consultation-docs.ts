@@ -1,3 +1,4 @@
+import {quickReplyDocumentItems} from "./quick-reply-document-order";
 import {parseAnnual,annualAges,annualText,type AnnualState} from "./annual-fortune";
 import crypto from "node:crypto";
 import { makeQuickReplyToken } from "@/lib/quick-reply-token";
@@ -1105,7 +1106,7 @@ export async function upsertQuickConsultationReply(documentId: string, answer: s
 }
 
 export type QuickReplyQuestionSlot = { slotIndex:number; questionNumber:number; question:string; answer:string };
-export type QuickReplySectionSlot = { slotIndex:number; label:string; answer:string };
+export type QuickReplySectionSlot = { slotIndex:number; label:string; answer:string; documentOrder?:number };
 
 export async function getQuickReplyQuestionSlots(documentId:string):Promise<QuickReplyQuestionSlot[]> {
   if(!documentId)throw new Error("缺少 Google 文件 ID");
@@ -1114,6 +1115,11 @@ export async function getQuickReplyQuestionSlots(documentId:string):Promise<Quic
   const {plain}=indexedDocumentText(document);
   const pattern=/(?:^|\n)[ \t\u00a0]*Q(\d+)[ \t]*[:：][ \t]*([^\n]*(?:\n(?![ \t]*(?:Q\d+[ \t]*[:：]|A\d+[ \t]*[:：]|項目\s*\d+))[^\n]*)*)\n[ \t\u00a0]*A\1[ \t]*[:：][ \t\u00a0]*([^\n]*)/g;
   return Array.from(plain.matchAll(pattern)).map((match,slotIndex)=>({slotIndex,questionNumber:Number(match[1]),question:normalizeConsultationReturnText(match[2]),answer:normalizeConsultationReturnText(match[3])}));
+}
+
+export async function getQuickReplyDocumentItems(documentId:string){
+ const token=await accessToken(),document=await google(`https://docs.googleapis.com/v1/documents/${encodeURIComponent(documentId)}`,token);
+ return quickReplyDocumentItems(indexedDocumentText(document).plain);
 }
 
 export async function getQuickReplySectionSlots(documentId:string):Promise<QuickReplySectionSlot[]> {
@@ -1126,7 +1132,7 @@ export async function getQuickReplySectionSlots(documentId:string):Promise<Quick
     const start=baseOffset+(match.index||0)+match[0].length;
     const rest=plain.slice(start),boundary=rest.search(/\n(?=(?:(?:[^\n【《]{1,80})?[【《][^】》\n]+[】》]|項目\s*\d+|Q\d+\s*[:：]|備註：|您好，以下是您的諮詢結果))/);
     const raw=boundary>=0?rest.slice(0,boundary):rest;
-    return {slotIndex,label:normalizeConsultationReturnText(match[1]),answer:normalizeConsultationReturnText(raw.replace(/[\u00a0\u200b]/g," "))};
+    return {slotIndex,documentOrder:baseOffset+(match.index||0),label:normalizeConsultationReturnText(match[1]),answer:normalizeConsultationReturnText(raw.replace(/[\u00a0\u200b]/g," "))};
   });
 }
 

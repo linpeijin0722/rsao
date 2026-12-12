@@ -1,3 +1,4 @@
+import {orderQuickReplySections} from "@/lib/quick-reply-document-order";
 import {safeQuestionAnswer} from "@/lib/past-life-draft";
 import {generatePastLifeChoices} from "@/lib/past-life-ai";
 import {parseAnnual,annualAges,annualText} from "@/lib/annual-fortune";
@@ -15,6 +16,7 @@ import {
   upsertPastLifeStories,
   getQuickReplyQuestionSlots,
   getQuickReplySectionSlots,
+  getQuickReplyDocumentItems,
   getExternalConsultationReply,
   detectExternalConsultationResults,
   normalizeConsultationReturnText,
@@ -1671,12 +1673,21 @@ async function context(bookingNo: string, requestedDocumentId = "", externalItem
     })
     .filter(Boolean) as any[];
   // 前世因果的頁面內還有「前世／綜觀今生」等子標題，不能把這些 Google
-  // 文件子標題當成預約項目。這類項目直接以預約資料為準建立清單，才能穩定得到
-  // 一個個人項目與每位關係對象各一個項目。
+  // 文件子標題當成預約項目；先核對預約對象，再按文件位置排列，保留 slotIndex。
   const nonPastLifeSectionSlots = sectionSlots.filter((slot: any) => !String(slot.itemCode || "").startsWith("past-life-"));
+  const documentItems=sectionMeta.some((meta:any)=>String(meta.itemCode||"").startsWith("past-life-"))?await getQuickReplyDocumentItems(documentDetail.google_document_id):[];
   const pastLifeSectionSlots = sectionMeta
     .filter((meta: any) => String(meta.itemCode || "").startsWith("past-life-"))
-    .map((meta: any, index: number) => ({
+    .map((meta: any, index: number) => {
+      const matches=documentItems.filter(item=>item.itemCode===meta.itemCode&&item.profileName===(meta.targetName||meta.profileName||'').trim());
+      if(matches.length>1)throw Error('Google 文件有多個同名同項目，無法唯一核對寫單順序');
+      if(!matches.length){
+        const placeholder=meta.itemCode==='past-life-relationship'&&!meta.targetName&&sectionMeta.some((other:any)=>other.detailId===meta.detailId&&other.targetName);
+        if(placeholder)return null;
+        throw Error(`Google 文件找不到${meta.targetName||meta.profileName||'此用戶'}的對應項目，請核對文件姓名與項目後重試`);
+      }
+      return ({
+      documentOrder:matches[0].documentOrder,
       slotIndex: rawSectionSlots.length + index,
       label: meta.itemCode === "past-life-personal" ? "前世因果（個人）" : "前世因果（與他人前世關係）",
       answer: "",
@@ -1696,8 +1707,8 @@ async function context(bookingNo: string, requestedDocumentId = "", externalItem
       isPet: false,
       previousLocation: null,
       manualOnly: false,
-    }));
-  sectionSlots.splice(0, sectionSlots.length, ...nonPastLifeSectionSlots, ...pastLifeSectionSlots);
+    });}).filter(Boolean);
+  sectionSlots.splice(0, sectionSlots.length, ...orderQuickReplySections([...nonPastLifeSectionSlots, ...pastLifeSectionSlots.filter(Boolean)]));
   const recommendedBySection = Object.fromEntries(
     sectionSlots.map((slot) => [
       String(slot.slotIndex),

@@ -16,6 +16,7 @@ function harness(responses, authorized = true) {
     NextResponse:{json:(body,options)=>({body,status:options?.status||200})},
     fetch:async(url,options)=>{calls.push(JSON.parse(options.body)); const result=responses[Math.min(calls.length-1,responses.length-1)]; return {ok:!result.error,json:async()=>result};},
   });
+  vm.runInContext(source('lib/openai-model-fallback.ts'),context);
   vm.runInContext(source('lib/consultation-text.ts'),context);
   vm.runInContext(source('lib/consultation-polish.ts'),context);
   vm.runInContext(source('app/api/staff/consultation-return/polish/route.ts'),context);
