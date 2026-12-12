@@ -1679,11 +1679,16 @@ async function context(bookingNo: string, requestedDocumentId = "", externalItem
   const pastLifeSectionSlots = sectionMeta
     .filter((meta: any) => String(meta.itemCode || "").startsWith("past-life-"))
     .map((meta: any, index: number) => {
-      const matches=documentItems.filter(item=>item.itemCode===meta.itemCode&&item.profileName===(meta.targetName||meta.profileName||'').trim());
+      let matches=documentItems.filter(item=>item.itemCode===meta.itemCode&&item.profileName===(meta.targetName||meta.profileName||'').trim());
       if(matches.length>1)throw Error('Google 文件有多個同名同項目，無法唯一核對寫單順序');
       if(!matches.length){
         const placeholder=meta.itemCode==='past-life-relationship'&&!meta.targetName&&sectionMeta.some((other:any)=>other.detailId===meta.detailId&&other.targetName);
-        if(placeholder)return null;
+        if(placeholder){
+          const targetNames=sectionMeta.filter((other:any)=>other.detailId===meta.detailId&&other.targetName).map((other:any)=>other.targetName);
+          const firstTarget=documentItems.filter(item=>item.itemCode===meta.itemCode&&targetNames.includes(item.profileName)).sort((a,b)=>a.documentOrder-b.documentOrder)[0];
+          if(firstTarget)matches=[{...firstTarget,documentOrder:firstTarget.documentOrder-0.5,profileName:meta.profileName}];
+        }
+        if(!matches.length)
         throw Error(`Google 文件找不到${meta.targetName||meta.profileName||'此用戶'}的對應項目，請核對文件姓名與項目後重試`);
       }
       return ({
@@ -1695,9 +1700,9 @@ async function context(bookingNo: string, requestedDocumentId = "", externalItem
       profileName: meta.profileName || "",
       profileLines: meta.profileLines || [],
       requestLines: meta.requestLines || [],
-      targetDisplay: meta.itemCode === "past-life-relationship"
-        ? (meta.targetDisplay || `對象：${meta.targetName || "未命名"}`)
-        : "",
+      targetDisplay: meta.targetName
+        ? (meta.targetDisplay || `對象：${meta.targetName}`)
+        : `姓名：${meta.profileName || "未填寫"}`,
       targetName: meta.targetName || "",
       infantMultiple: false,
       infantRecords: [],

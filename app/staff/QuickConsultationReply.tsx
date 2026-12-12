@@ -1549,6 +1549,8 @@ export default function QuickConsultationReply({
                       <h3>先點選要填寫的項目標籤</h3>
                       <div>
                         {sectionMenu.map(({entry:s,index:i,indices}) => {
+                          const itemName=String(s.itemLabel||s.label).replace(/[【】]/g,"");
+                          const personDisplay=String(s.itemCode||"").startsWith("past-life-")&&!s.targetName ? `姓名：${s.profileName||"未填寫"}` : s.targetDisplay;
                           const baseKey = String(s.slotIndex);
                           const babyCount = s.itemCode === "infant-spirit" ? Math.max(s.infantRecords?.length || 0, s.infantMultiple ? 2 : 1) : 1;
                           const done = s.itemCode === "infant-spirit"
@@ -1561,7 +1563,7 @@ export default function QuickConsultationReply({
                               onClick={() => pickTarget("section", i)}
                             >
                               <span>{done ? "✓" : "項目"}</span>
-                              <b>【{s.itemLabel||s.label}】{s.targetDisplay && <em className="quickReplyTargetDisplay">　{s.targetDisplay}</em>}</b>
+                              <b>{itemName}{personDisplay && <em className="quickReplyTargetDisplay">　{personDisplay}</em>}</b>
                               <small>
                                 {done
                                   ? "已完成回答"
