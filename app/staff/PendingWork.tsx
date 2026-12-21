@@ -1,4 +1,5 @@
 "use client";
+import {reportedPaymentAt,paymentReviewSummary} from "@/lib/payment-review";
 import { useEffect, useState, type ReactNode } from "react";
 import { videoDaysUntil,videoDayTone,pendingBookings, resultReturnedAt, type PendingKind } from "@/lib/staff-pending";
 import { parseTaipeiDateTime } from "@/lib/taipei-time";
@@ -54,7 +55,7 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
         {booking.customers?.line_picture_url && <img src={booking.customers.line_picture_url} alt=""/>}
         <span>{[booking.customers?.line_display_name, booking.customers?.full_name].filter(Boolean).join("｜") || "未填姓名"}</span>
       </button>
-      <div className="pendingWorkTiming">{kind==="video-unwritten"&&<VideoCountdown slotStart={booking.slot_start} now={now}/>}<b className={kind === "result" ? "pendingWorkDays" : undefined}>{kind === "video-unwritten" ? `視訊時間：${format(booking.slot_start)}` : kind === "special" ? "特殊情況待處理" : kind === "payment" ? `待核帳｜末五碼 ${booking.transfer_account_last5 || "未填"}` : kind === "video" ? `視訊時間：${format(booking.slot_start)}` : kind === "text" ? `付款時間：${format(booking.paid_at)}` : kind === "newborn" ? `付款時間：${format(booking.paid_at || booking.created_at)}` : `收到資料後第 ${Math.max(0, Math.floor((now - parseTaipeiDateTime(booking.data_submitted_at).getTime()) / 86400000))} 天`}</b>
+      <div className="pendingWorkTiming">{kind==="video-unwritten"&&<VideoCountdown slotStart={booking.slot_start} now={now}/>}<b className={kind === "result" ? "pendingWorkDays" : undefined}>{kind === "video-unwritten" ? `視訊時間：${format(booking.slot_start)}` : kind === "special" ? "特殊情況待處理" : kind === "payment" ? paymentReviewSummary(booking) : kind === "video" ? `視訊時間：${format(booking.slot_start)}` : kind === "text" ? `付款時間：${format(reportedPaymentAt(booking))}` : kind === "newborn" ? `付款時間：${format(reportedPaymentAt(booking) || booking.created_at)}` : `收到資料後第 ${Math.max(0, Math.floor((now - parseTaipeiDateTime(booking.data_submitted_at).getTime()) / 86400000))} 天`}</b>
         {kind === "payment" && <span>回報金額：NT$ {Number(booking.transfer_amount || 0).toLocaleString("zh-TW")}</span>}
         {kind !== "result" && kind!=="video-unwritten" && <span>列入待處理：{format(dueAt)}</span>}
         {kind === "video" && parseTaipeiDateTime(booking.slot_start).getTime() < now && <em>已過視訊時間，仍待補資料</em>}</div>

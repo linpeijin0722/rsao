@@ -1,3 +1,4 @@
+import {requestCreditPaymentReview} from "@/lib/credit-payment-review";
 import { adminSupabase } from "@/lib/supabase";
 import { syncBookingCalendar } from "@/lib/google-calendar";
 import { sendPaidBookingNotification } from "@/lib/payment-notification";
@@ -17,8 +18,9 @@ export async function confirmPayment(fields: Record<string, string>, site: strin
 export async function confirmNewebPayment(bookingNo: string, paymentType: string, site: string, tradeNo = "", amount?: number) {
   if (!bookingNo) return "";
   const normalized=paymentType.toUpperCase();
-  // 固定帳戶與藍新的銀行轉帳類型必須由後台人工核帳；其他藍新付款成功後自動入帳。
+  // 銀行轉帳與信用卡均由後台核帳；其餘藍新付款方式維持原有流程。
   if (["VACC","WEBATM"].some(code=>normalized.includes(code))) return "";
+  if(normalized.includes("CREDIT"))return requestCreditPaymentReview(bookingNo,site,tradeNo,Number(amount),paymentType);
   const confirmedMethod=normalized.includes("LINEPAY")?"line_pay":normalized.includes("CREDIT")?"credit_card":"other";
   return confirmBookingPayment(
     bookingNo,

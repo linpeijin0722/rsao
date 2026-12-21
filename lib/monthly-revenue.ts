@@ -1,3 +1,4 @@
+import {reportedPaymentAt} from "./payment-review";
 import {taipeiDateKey,parseTaipeiDateTime} from './taipei-time';
 export function revenueTestBooking(booking:any){
  const customer=Array.isArray(booking.customers)?booking.customers[0]:booking.customers;
@@ -15,12 +16,12 @@ export function calculateMonthlyRevenue(bookings:any[],month:string,excludeVideo
  let text=0,video=0,textCount=0,videoCount=0,deducted=0,testCount=0,legacyDateCount=0;
  for(const booking of bookings){
   if(booking.payment_status!=='paid'||['cancelled','canceled','expired','refunded'].includes(booking.status))continue;
-  const receipt=parseTaipeiDateTime(booking.paid_at||booking.created_at||'');
+  const receipt=parseTaipeiDateTime(reportedPaymentAt(booking)||booking.created_at||'');
   if(!Number.isFinite(receipt.getTime())||taipeiDateKey(receipt).slice(0,7)!==month)continue;
   if(revenueTestBooking(booking)){testCount++;continue;}
   const method=Array.isArray(booking.consultation_methods)?booking.consultation_methods[0]:booking.consultation_methods;
   const amount=Number(booking.total_price);if(!Number.isFinite(amount)||amount<0||!['text','video'].includes(method?.code))continue;
-  if(!booking.paid_at)legacyDateCount++;
+  if(!reportedPaymentAt(booking))legacyDateCount++;
   if(method.code==='text'){text+=amount;textCount++;}
   else{const raw=method.base_price,fee=raw!==null&&raw!==undefined&&Number.isFinite(Number(raw))?Math.max(0,Number(raw)):1200;const subtract=excludeVideoFee?Math.min(amount,fee):0;video+=amount-subtract;deducted+=subtract;videoCount++;}
  }

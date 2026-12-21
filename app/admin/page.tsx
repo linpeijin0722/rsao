@@ -356,7 +356,7 @@ export default function Admin() {
             開啟
           </button>
         </div>
-          <div className="textRulePanel weeklyBatchPanel"><div className="textRuleHeading weeklyBatchHeading"><div><span>01</span><div><h3>每週固定規則</h3><p>每批獨立開放，舊名額不累加。</p></div></div><label className="weeklyReleaseTime">釋出時間<input type="time" value={String(textCap.release_time||"15:00").slice(0,5)} onChange={e=>setTextCap({...textCap,release_time:e.target.value})}/></label></div><div className="weeklyReleaseGrid">
+          <div className="textRulePanel weeklyBatchPanel"><div className="textRuleHeading weeklyBatchHeading"><div><span>01</span><div><h3>每週固定規則</h3><p>當日剩餘名額保留至隔日結束，預約優先使用較早到期的名額。</p></div></div><label className="weeklyReleaseTime">釋出時間<input type="time" value={String(textCap.release_time||"15:00").slice(0,5)} onChange={e=>setTextCap({...textCap,release_time:e.target.value})}/></label></div><div className="weeklyReleaseGrid">
             {weeklyRelease.map((rule, i) => (
               <label
                 className={rule.enabled ? "enabled" : ""}

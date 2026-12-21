@@ -324,10 +324,11 @@ export async function POST(request: NextRequest) {
   }
   if(action==="resend_payment"){
     const db=adminSupabase(),expiresAt=new Date(Date.now()+12*60*60*1000).toISOString();
-    const {data:booking,error}=await db.from("bookings").select("id,booking_no,total_price,slot_start,payment_status,status,customers(line_user_id),consultation_methods(code),booking_details(item_title,booking_detail_sub_items(sub_item_title))").eq("booking_no",bookingNo).single();
+    const {data:booking,error}=await db.from("bookings").select("id,booking_no,total_price,slot_start,payment_status,status,payment_method,payment_provider_trade_no,customers(line_user_id),consultation_methods(code),booking_details(item_title,booking_detail_sub_items(sub_item_title))").eq("booking_no",bookingNo).single();
     if(error||!booking)return NextResponse.json({error:error?.message||"找不到訂單"},{status:404});
     if(booking.payment_status==="paid")return NextResponse.json({error:"此訂單已付款，不可再次傳送付款訊息"},{status:409});
     if(["cancelled","canceled","refunded","expired"].includes(String(booking.status)))return NextResponse.json({error:"此訂單已取消或失效，請先確認時段後再建立新訂單"},{status:409});
+    if(booking.payment_method==='credit_card'&&booking.payment_provider_trade_no)return NextResponse.json({error:'已收到刷卡款項，請核帳，不可重新要求付款'},{status:409});
     const customer=Array.isArray(booking.customers)?booking.customers[0]:booking.customers;
     if(!customer?.line_user_id)return NextResponse.json({error:"此用戶沒有 LINE UID"},{status:400});
     const method=Array.isArray(booking.consultation_methods)?booking.consultation_methods[0]:booking.consultation_methods;
@@ -341,26 +342,30 @@ export async function POST(request: NextRequest) {
   if (action !== "mark_paid") return NextResponse.json({ error: "不支援的操作" }, { status: 400 });
   const db = adminSupabase();
   const { data: current, error: currentError } = await db.from("bookings").select(
-    "id,booking_no,total_price,slot_start,payment_status,customers(line_user_id),consultation_methods(code),booking_details(item_title,quantity,booking_detail_sub_items(sub_item_title))",
+    "id,booking_no,total_price,slot_start,status,payment_status,payment_method,payment_provider,payment_provider_type,payment_provider_trade_no,transfer_account_last5,transfer_reported_at,customers(line_user_id),consultation_methods(code),booking_details(item_title,quantity,booking_detail_sub_items(sub_item_title))",
   ).eq("booking_no", bookingNo).single();
   if (currentError || !current)
     return NextResponse.json({ error: currentError?.message || "找不到訂單" }, { status: 404 });
   if (current.payment_status === "paid")
     return NextResponse.json({ error: "這筆訂單已是已付款狀態" }, { status: 400 });
+  if(!['pending_payment','confirmed'].includes(current.status))return NextResponse.json({error:'此訂單已取消或失效，不能核帳'},{status:409});
+  const credit=current.payment_method==='credit_card';
+  if(credit&&(!current.payment_provider_trade_no||!/^\d{4}$/.test(current.transfer_account_last5||'')||!current.transfer_reported_at))return NextResponse.json({error:'請先確認刷卡成功且用戶已回填信用卡末四碼，再手動核帳'},{status:400});
   const { data, error } = await db.from("bookings").update({
     payment_status: "paid",
-    payment_method:"transfer",
+    payment_method:credit?"credit_card":"transfer",
     status: "confirmed",
     collection_source: "manual",
-    payment_provider:"manual",
-    payment_provider_type:"fixed_bank_transfer",
+    payment_provider:credit?current.payment_provider:"manual",
+    payment_provider_type:credit?current.payment_provider_type:"fixed_bank_transfer",
     payment_notification_status:"pending",
     payment_notification_error:null,
     payment_notification_next_retry_at:new Date().toISOString(),
     transfer_status: "confirmed",
+    payment_notified_at:null,
     paid_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
-  }).eq("booking_no", bookingNo).neq("payment_status", "paid").select("booking_no").single();
+  }).eq("booking_no", bookingNo).eq("payment_status", "pending").in("status",["pending_payment","confirmed"]).select("booking_no").single();
   if (error || !data) return NextResponse.json({ error: error?.message || "找不到訂單" }, { status: 400 });
   try{await syncBookingCalendar(bookingNo)}catch(calendarError){console.error("手動收款 Calendar 同步失敗",calendarError)}
   const notification=await sendPaidBookingNotification(bookingNo,process.env.NEXT_PUBLIC_SITE_URL||request.nextUrl.origin);
