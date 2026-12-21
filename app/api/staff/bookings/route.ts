@@ -1,3 +1,4 @@
+import {isCreditReview,paymentReportEligibility} from "@/lib/payment-review";
 import { syncReturnedStatus } from "@/lib/sync-returned-status";
 import { listReturnedConsultationDocumentIds } from "@/lib/google-consultation-docs";
 import { parseTaipeiDateTime } from "@/lib/taipei-time";
@@ -16,7 +17,7 @@ export async function GET() {
   const [{ data, error }, { data: customers, error: customerError }, { data: consultationProfiles, error: profileError }, {data:paymentSettings},{data:bankAccounts,error:bankError}] = await Promise.all([db
     .from("bookings")
     .select(
-      "id,booking_no,slot_start,total_price,payment_method,payment_status,collection_source,payment_provider,payment_provider_trade_no,payment_provider_type,payment_notification_status,payment_notification_error,payment_notification_attempts,payment_notification_last_attempt_at,payment_notification_next_retry_at,transfer_account_last5,transfer_reported_at,transfer_time,transfer_amount,transfer_status,data_submitted_at,data_submission_source,consultation_result_returned_at,consultation_result_detected_at,consultation_result_manual_at,status,cancellation_reason,paid_at,created_at,google_calendar_event_id,customers(id,line_user_id,line_display_name,line_picture_url,full_name,phone,gender,full_address,birth_date,lunar_birth_text,zodiac,birth_shichen),consultation_methods(id,code,title,base_price),booking_details(id,item_id,item_title,unit_price,quantity,line_total,google_document_id,google_document_url,google_document_created_at,google_sheet_url,booking_items(code),booking_detail_sub_items(sub_item_id,sub_item_title,unit_price,quantity,line_total),booking_detail_profiles(profile_id,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data)),booking_consultation_answers(id,profile_id,questions,extra_data,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data),booking_answer_participants(position,profile_id,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data))))",
+      "id,booking_no,slot_start,total_price,payment_method,payment_status,collection_source,payment_provider,payment_provider_trade_no,payment_provider_type,payment_notification_status,payment_notification_error,payment_notification_attempts,payment_notification_last_attempt_at,payment_notification_next_retry_at,transfer_account_last5,transfer_reported_at,transfer_time,transfer_amount,transfer_status,data_submitted_at,data_submission_source,consultation_result_returned_at,consultation_result_detected_at,consultation_result_manual_at,status,cancellation_reason,expires_at,paid_at,created_at,google_calendar_event_id,customers(id,line_user_id,line_display_name,line_picture_url,full_name,phone,gender,full_address,birth_date,lunar_birth_text,zodiac,birth_shichen),consultation_methods(id,code,title,base_price),booking_details(id,item_id,item_title,unit_price,quantity,line_total,google_document_id,google_document_url,google_document_created_at,google_sheet_url,booking_items(code),booking_detail_sub_items(sub_item_id,sub_item_title,unit_price,quantity,line_total),booking_detail_profiles(profile_id,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data)),booking_consultation_answers(id,profile_id,questions,extra_data,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data),booking_answer_participants(position,profile_id,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data))))",
     )
     .order("created_at", { ascending: false }), db
     .from("customers")
@@ -342,14 +343,15 @@ export async function POST(request: NextRequest) {
   if (action !== "mark_paid") return NextResponse.json({ error: "不支援的操作" }, { status: 400 });
   const db = adminSupabase();
   const { data: current, error: currentError } = await db.from("bookings").select(
-    "id,booking_no,total_price,slot_start,status,payment_status,payment_method,payment_provider,payment_provider_type,payment_provider_trade_no,transfer_account_last5,transfer_reported_at,customers(line_user_id),consultation_methods(code),booking_details(item_title,quantity,booking_detail_sub_items(sub_item_title))",
+    "id,booking_no,total_price,slot_start,status,payment_status,expires_at,cancellation_reason,payment_method,payment_provider,payment_provider_type,payment_provider_trade_no,transfer_account_last5,transfer_reported_at,customers(line_user_id),consultation_methods(code),booking_details(item_title,quantity,booking_detail_sub_items(sub_item_title))",
   ).eq("booking_no", bookingNo).single();
   if (currentError || !current)
     return NextResponse.json({ error: currentError?.message || "找不到訂單" }, { status: 404 });
   if (current.payment_status === "paid")
     return NextResponse.json({ error: "這筆訂單已是已付款狀態" }, { status: 400 });
   if(!['pending_payment','confirmed'].includes(current.status))return NextResponse.json({error:'此訂單已取消或失效，不能核帳'},{status:409});
-  const credit=current.payment_method==='credit_card';
+  if(paymentReportEligibility(current).late)return NextResponse.json({error:'逾期款項請先人工確認預約時段或退款安排，不能直接恢復原預約'},{status:409});
+  const credit=isCreditReview(current);
   if(credit&&(!current.payment_provider_trade_no||!/^\d{4}$/.test(current.transfer_account_last5||'')||!current.transfer_reported_at))return NextResponse.json({error:'請先確認刷卡成功且用戶已回填信用卡末四碼，再手動核帳'},{status:400});
   const { data, error } = await db.from("bookings").update({
     payment_status: "paid",

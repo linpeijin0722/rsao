@@ -505,7 +505,7 @@ export default function Page() {
       const bookingPayload = {
         methodId: method?.id,
         slotStart: slot || null,
-        paymentMethod: "credit_card",
+        paymentMethod: "transfer",
         ...(publicBrowsing ? { publicBooking: true, customerName: publicCustomerName.trim(), customerPhone: publicCustomerPhone } : {}),
         items: cart.map((l) => ({
           item_id: l.itemId,

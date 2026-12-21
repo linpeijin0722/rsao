@@ -2,7 +2,7 @@ const {test}=require('node:test'),assert=require('node:assert/strict'),fs=requir
 const {stripTypeScriptTypes}=require('node:module');
 function load(file,context){vm.runInContext(stripTypeScriptTypes(fs.readFileSync(file,'utf8')).replace(/^import .*;\r?\n/gm,'').replace(/\bexport /g,''),context);}
 const context=vm.createContext({console,Date,Intl,Set,process,URLSearchParams,AbortSignal});
-load('lib/taipei-time.ts',context);load('lib/staff-pending.ts',context);load('lib/sync-returned-status.ts',context);
+load('lib/payment-review.ts',context);load('lib/taipei-time.ts',context);load('lib/staff-pending.ts',context);load('lib/sync-returned-status.ts',context);
 const booking=(patch={})=>({id:'b',payment_status:'paid',status:'confirmed',paid_at:'2026-10-07T15:59:00Z',consultation_methods:{code:'text'},...patch});
 const pending=(b,date)=>context.pendingBookings([b],Date.parse(date));
 test('text deadline is next Taiwan calendar day noon, including UTC midnight boundaries',()=>{
