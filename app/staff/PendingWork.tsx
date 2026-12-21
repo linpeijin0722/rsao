@@ -1,5 +1,5 @@
 "use client";
-import {reportedPaymentAt,paymentReviewSummary} from "@/lib/payment-review";
+import {paymentReportEligibility,paymentProofFingerprint,reportedPaymentAt,paymentReviewSummary} from "@/lib/payment-review";
 import { useEffect, useState, type ReactNode } from "react";
 import { videoDaysUntil,videoDayTone,pendingBookings, resultReturnedAt, type PendingKind } from "@/lib/staff-pending";
 import { parseTaipeiDateTime } from "@/lib/taipei-time";
@@ -37,6 +37,13 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
 }) {
   const [kind, setKind] = useState<PendingKind>("video-unwritten");
   const [now, setNow] = useState(Date.now());
+  const [resolving,setResolving]=useState(''),[resolveError,setResolveError]=useState('');
+  async function finishLatePayment(booking:any){
+    if(resolving)return;
+    if(!confirm('確認此筆逾期款項已處理完畢？儲存後移出待處理區，付款與預約狀態保持原紀錄。'))return;
+    setResolving(booking.id);setResolveError('');
+    try{const response=await fetch('/api/staff/bookings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'resolve_late_payment',bookingNo:booking.booking_no,proof:paymentProofFingerprint(booking)})}),result=await response.json();if(!response.ok)throw Error(result.error||'儲存失敗');await onRefresh()}catch(error){setResolveError(error instanceof Error?error.message:'儲存失敗，請重試')}finally{setResolving('')}
+  }
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
   const all = pendingBookings(bookings, now), entries = all.filter(entry => entry.kind === kind);
   return <section className="pendingWork" aria-labelledby="pending-work-title" aria-busy={loading}>
@@ -48,6 +55,7 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
       </button>)}</div>
     <p className="pendingWorkRule">{categories.find(category => category.kind === kind)?.description}</p>
     {warning && <p className="pendingWorkWarning" role="status">{warning}。結果待回傳清單暫供核對，請確認資料夾後再聯繫客人。</p>}
+    {resolveError&&<p role="alert" className="pendingWorkWarning">{resolveError}</p>}
     <div className="pendingWorkList">
       {!!entries.length && <div className="pendingWorkColumns" aria-hidden="true"><b>用戶</b><b>{kind === "result" ? "等待天數" : "待處理時間"}</b><b>資料回傳</b><b>訂單編號</b><b>諮詢單／結果回傳</b></div>}
       {entries.map(({ booking, dueAt }) => <article key={booking.id}>
@@ -61,7 +69,7 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
         {kind === "video" && parseTaipeiDateTime(booking.slot_start).getTime() < now && <em>已過視訊時間，仍待補資料</em>}</div>
       <div className="pendingWorkSubmission">{submissionStatus(booking)}</div>
       <div className="pendingWorkOrder"><small>{booking.booking_no}</small></div>
-      <div className="pendingWorkActions">{kind === "special" ? <><p className="pendingSpecialPreview">{booking.special_note?.content}</p>{documentActions(booking)}</> : kind === "payment" ? <button type="button" onClick={() => onPayment(booking)}>核帳／查看轉帳資料</button> : kind === "video-unwritten" || kind === "result" || kind === "newborn" ? <>{documentActions(booking)}<button type="button" disabled={manualBusy} onClick={() => onManualResult(booking)}>標記結果已回傳</button></> : <span>—</span>}</div>
+      <div className="pendingWorkActions">{kind === "special" ? <><p className="pendingSpecialPreview">{booking.special_note?.content}</p>{documentActions(booking)}</> : kind === "payment" ? <><button type="button" onClick={() => onPayment(booking)}>核帳／查看轉帳資料</button>{paymentReportEligibility(booking).late&&<button type="button" disabled={Boolean(resolving)} onClick={()=>void finishLatePayment(booking)}>{resolving===booking.id?"儲存中…":"已處理完畢"}</button>}</> : kind === "video-unwritten" || kind === "result" || kind === "newborn" ? <>{documentActions(booking)}<button type="button" disabled={manualBusy} onClick={() => onManualResult(booking)}>標記結果已回傳</button></> : <span>—</span>}</div>
     </article>)}</div>
     {!entries.length && <p className="pendingWorkEmpty">{loading ? "正在更新訂單與回傳狀態…" : "此類目前沒有待處理訂單"}</p>}
   </section>;

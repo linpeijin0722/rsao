@@ -1,4 +1,4 @@
-import {paymentReportEligibility} from "./payment-review";
+import {paymentReportHandled,paymentReportEligibility} from "./payment-review";
 import { parseTaipeiDateTime, taipeiDateKey } from "./taipei-time";
 
 const DAY = 86400000;
@@ -28,7 +28,7 @@ export function pendingBookings(bookings: any[], now = Date.now()): PendingEntry
     if(methodForVideo?.code==='video'&&booking.payment_status==='paid'&&!isStaffTestBooking(booking)&&!['cancelled','canceled','expired','refunded'].includes(booking.status)&&!resultReturnedAt(booking)&&Number.isFinite(videoStart)&&videoStart>now)entries.push({booking,kind:'video-unwritten',dueAt:videoStart});
     if(booking.special_note?.pending&&String(booking.special_note.content||'').trim()){entries.push({booking,kind:"special",dueAt:instant(booking.special_note.updated_at)||now});continue;}
     if (isStaffTestBooking(booking)) continue;
-    if (booking.transfer_status === "reported" && paymentReportEligibility(booking,now).allowed) {
+    if (booking.transfer_status === "reported" && !paymentReportHandled(booking) && paymentReportEligibility(booking,now).allowed) {
       const reported=instant(booking.transfer_reported_at || booking.created_at);
       entries.push({booking,kind:"payment",dueAt:Number.isFinite(reported)?reported:now});
       continue;

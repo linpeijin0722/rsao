@@ -1,0 +1,2 @@
+.methodCards.big .methodChoice>button.methodSoldOut{background:#e5e5e5!important;border-color:#c8c8c8!important;color:#707070!important;opacity:1!important;box-shadow:none!important;cursor:not-allowed}
+.methodCards.big .methodChoice>button.methodSoldOut .methodWarning{color:#646464!important;font-size:clamp(15px,3.8vw,20px)!important;line-height:1.6;white-space:normal;max-width:32em;margin:16px auto 0}

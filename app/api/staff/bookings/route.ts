@@ -1,4 +1,4 @@
-import {isCreditReview,paymentReportEligibility} from "@/lib/payment-review";
+import {paymentProofFingerprint,paymentReportHandled,isCreditReview,paymentReportEligibility} from "@/lib/payment-review";
 import { syncReturnedStatus } from "@/lib/sync-returned-status";
 import { listReturnedConsultationDocumentIds } from "@/lib/google-consultation-docs";
 import { parseTaipeiDateTime } from "@/lib/taipei-time";
@@ -36,6 +36,8 @@ export async function GET() {
   }
   if(paymentSettings?.payment_mode==="auto")paymentSettings.payment_mode="bank_transfer";
   const bookings:any[]=(data||[]) as any[];
+  // Optional read keeps the booking list available before the new migration is installed.
+  if(bookings.length){const handled=await db.from('bookings').select('id,transfer_resolution').in('id',bookings.map(row=>row.id));if(!handled.error){const values=new Map((handled.data||[]).map(row=>[row.id,row.transfer_resolution]));for(const booking of bookings)booking.transfer_resolution=values.get(booking.id)||null;}}
   // LINE webhook 的聯絡人資料是改名後的最新顯示名稱；優先補回給後台搜尋／複製功能。
   const lineIds=[...new Set(bookings.map((b:any)=>{const c=Array.isArray(b.customers)?b.customers[0]:b.customers;return c?.line_user_id;}).filter(Boolean))];
   if(lineIds.length){
@@ -85,6 +87,19 @@ export async function POST(request: NextRequest) {
   if (!isAdminSession((await cookies()).get("admin_session")?.value))
     return NextResponse.json({ error: "未登入" }, { status: 401 });
   const body = await request.json(), { bookingNo, action } = body;
+  if(action==='resolve_late_payment'){
+    const db=adminSupabase();
+    const {data:booking,error}=await db.from('bookings').select('id,status,payment_status,expires_at,cancellation_reason,transfer_status,transfer_reported_at,transfer_account_last5,transfer_amount,transfer_resolution').eq('booking_no',bookingNo).single();
+    if(error)return NextResponse.json({error:/transfer_resolution/.test(error.message)?'請先執行064_late_payment_resolution.sql，再標記處理完成':error.message},{status:400});
+    if(!booking)return NextResponse.json({error:'找不到訂單'},{status:404});
+    if(booking.transfer_status!=='reported'||!paymentReportEligibility(booking).allowed||!paymentReportEligibility(booking).late||!booking.transfer_reported_at)return NextResponse.json({error:'此筆不是已回報的逾期款項，請重新整理確認'},{status:409});
+    const proof=paymentProofFingerprint(booking);
+    if(body.proof!==proof)return NextResponse.json({error:'回報資料已變更，請重新核對後再標記完成'},{status:409});
+    if(paymentReportHandled(booking))return NextResponse.json({ok:true,alreadyHandled:true});
+    const {data:saved,error:saveError}=await db.from('bookings').update({transfer_resolution:{handledAt:new Date().toISOString(),proof}}).eq('id',booking.id).eq('status',booking.status).eq('payment_status',booking.payment_status).eq('transfer_reported_at',booking.transfer_reported_at).eq('transfer_account_last5',booking.transfer_account_last5).eq('transfer_amount',booking.transfer_amount).select('id').maybeSingle();
+    if(saveError||!saved)return NextResponse.json({error:saveError?.message||'回報狀態已變更，請重新整理確認'},{status:409});
+    return NextResponse.json({ok:true});
+  }
   if(action === "mark_manual_result") {
     const now = new Date().toISOString();
     const {data,error} = await adminSupabase().from("bookings").update({consultation_result_manual_at:now,updated_at:now})

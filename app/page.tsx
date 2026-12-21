@@ -1,6 +1,6 @@
 "use client";
 import liff from "@line/liff";
-import AvailabilityToggle from "./components/AvailabilityToggle";
+import "./sold-out-method.css";
 import { addCalendarDays } from "@/lib/video-booking-window";
 import { useEffect, useMemo, useState } from "react";
 const bookingLiffId = process.env.NEXT_PUBLIC_LIFF_ID || "2011674988-QKCQBn9L";
@@ -651,13 +651,13 @@ export default function Page() {
           {screen === "method" && (
             <>
               <div className="title">
-                <h2>選擇諮詢方式</h2><small>名額會定期更新；返回此畫面時也會重新核對。</small><button type="button" onClick={()=>window.dispatchEvent(new Event("focus"))}>重新整理名額</button>
+                <h2>選擇諮詢方式</h2>
               </div>
               <div className="methodCards big">
                 {methods.map((m) => (
                   <div className="methodChoice" key={m.id}><button
                     disabled={m.code === "text" && (textFull||Boolean(textCapacityError))}
-                    className={method?.code === m.code ? "selected" : ""}
+                    className={m.code==="text"&&(textFull||Boolean(textCapacityError))?"methodSoldOut":method?.code === m.code ? "selected" : ""}
                     onClick={() => choose(m)}
                   >
                     <b>{m.title}</b>
@@ -668,11 +668,11 @@ export default function Page() {
                       </>
                     ) : (
                       <>
-                        <p className="methodWarning">不指定時間，請詳看下一頁說明</p>
+                        <p className="methodWarning">{textFull?"預約已額滿，將於每週二、四、日 下午3:00 開放新名額":textCapacityError?"正在確認名額，請稍後再試":"不指定時間，請詳看下一頁說明"}</p>
                         {!textFull && <small>約3–14個工作天內收到結果</small>}
                       </>
                     )}
-                  </button>{m.code==="text"&&<AvailabilityToggle allowRemainingDetails={false} available={!textFull&&!textCapacityError} remaining={null} pending={Boolean(textCapacityError)||(!textFull&&textRemaining===null)}/>}</div>
+                  </button></div>
                 ))}
               </div>
             </>
@@ -901,7 +901,7 @@ export default function Page() {
             <button
               className="next burgundy"
               disabled={
-                busy ||
+                busy || (screen === "method"&&method?.code==="text"&&(textFull||Boolean(textCapacityError))) ||
                 (screen === "slots" &&
                   method?.code === "video" &&
                   !availableDates.size)

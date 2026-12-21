@@ -2,7 +2,7 @@ export const isCreditReview=(booking:any)=>booking?.payment_method==='credit_car
 // Preserve the legacy database column while validating four vs five digits by payment method.
 export const reportedPaymentAt=(booking:any)=>booking?.transfer_reported_at||booking?.paid_at||null;
 export function paymentProofLabel(booking:any){return isCreditReview(booking)?'信用卡末四碼':'轉帳末五碼'}
-export function paymentReviewSummary(booking:any){return `${paymentReportEligibility(booking).late?'逾期款項待處理':'待核帳'}｜${paymentProofLabel(booking)} ${booking?.transfer_account_last5||'待填寫'}`}
+export function paymentReviewSummary(booking:any){return `${paymentReportHandled(booking)?'逾期款項已處理':paymentReportEligibility(booking).late?'逾期款項待處理':'待核帳'}｜${paymentProofLabel(booking)} ${booking?.transfer_account_last5||'待填寫'}`}
 
 export function paymentReportEligibility(booking:any,now=Date.now()){
  const active=['pending_payment','confirmed'].includes(booking?.status)&&booking?.payment_status==='pending';
@@ -20,3 +20,6 @@ export function validTransferDate(value:string,today=taipeiPaymentDate()){
  return Number.isFinite(date.getTime())&&taipeiPaymentDate(date)===value;
 }
 export const normalizePaymentDigits=(value:string)=>String(value||'').normalize('NFKC').replace(/\s/g,'');
+
+export function paymentProofFingerprint(booking:any){return JSON.stringify([booking?.transfer_reported_at?new Date(booking.transfer_reported_at).getTime():null,String(booking?.transfer_account_last5||''),Number(booking?.transfer_amount||0)])}
+export function paymentReportHandled(booking:any){return Boolean(booking?.transfer_resolution?.handledAt&&booking.transfer_resolution.proof===paymentProofFingerprint(booking))}
