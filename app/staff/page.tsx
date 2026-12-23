@@ -1,4 +1,5 @@
 "use client";
+import {loadStaffBookingsProgressively,mergeStaffBookingPages} from "@/lib/staff-booking-pages";
 import {paymentReportEligibility,reportedPaymentAt,paymentReviewSummary,paymentProofLabel,isCreditReview} from "@/lib/payment-review";
 import {mergeReturnedBookings} from "@/lib/staff-pending";
 import {revenueBookingEligible} from "@/lib/monthly-revenue";
@@ -132,7 +133,9 @@ const videoDateTimeText = (value: string) => {
   return `${part("month")}/${part("day")}(${weekday})${period}${part("hour").padStart(2, "0")}:${part("minute")}`;
 };
 export default function Staff() {
-  const loadSequence=useRef(0);
+  const loadSequence=useRef(0),loadAbort=useRef<AbortController|null>(null),backgroundInFlight=useRef(false);
+  const [historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(''),[historyCount,setHistoryCount]=useState(0);
+  useEffect(()=>()=>{loadSequence.current++;loadAbort.current?.abort()},[]);
   const [staffToolsOpen,setStaffToolsOpen]=useState(false);
   const [specialNoteTarget,setSpecialNoteTarget]=useState<any>(null);
   const [password, setPassword] = useState(""),
@@ -364,17 +367,21 @@ export default function Staff() {
   function submissionStatus(booking:any) {
     return <SubmissionStatus booking={booking} onView={openReturnedData} onMissing={setSubmissionActions}/>;
   }
-  async function load() {
-    const sequence=++loadSequence.current;
-    setBookingsLoading(true);
-    setError("");setResultSyncWarning("");
-    try {
-      const r = await fetch("/api/staff/bookings", { cache: "no-store" }), j = await r.json();
-      if(sequence!==loadSequence.current)return;
-      if(r.ok){setError("");setRows(current=>mergeReturnedBookings(current,j.bookings));setResultSyncWarning(j.resultSyncWarning||"");setManualCustomers(j.customers||[]);setCustomerProfiles(j.consultationProfiles||[]);setPaymentSettings(j.paymentSettings||null);setBankAccounts(j.bankAccounts||[])}
-      else {setError(j.error);setResultSyncWarning("訂單更新失敗，目前顯示上次載入資料");}
-    } catch {if(sequence!==loadSequence.current)return;setError("訂單讀取失敗，請稍後重新整理");setResultSyncWarning("訂單更新失敗，目前顯示上次載入資料");}
-    finally {if(sequence===loadSequence.current)setBookingsLoading(false);}
+  async function load(refreshBookingNo?:string){
+    const sequence=++loadSequence.current;loadAbort.current?.abort();const controller=new AbortController();loadAbort.current=controller;
+    const active=()=>sequence===loadSequence.current&&!controller.signal.aborted;
+    backgroundInFlight.current=true;setBookingsLoading(true);setHistoryLoading(true);setHistoryError('');setError('');setResultSyncWarning('');
+    try{
+      await loadStaffBookingsProgressively({fetch:(...args)=>fetch(...args),signal:controller.signal,active,refreshBookingNo,
+        onPage:(bookings,first)=>{if(!active())return;setRows(current=>mergeStaffBookingPages(current,bookings));if(first)setBookingsLoading(false)},
+        onMetadata:j=>{if(!active())return;setManualCustomers(j.customers||[]);setCustomerProfiles(j.consultationProfiles||[]);setPaymentSettings(j.paymentSettings||null);setBankAccounts(j.bankAccounts||[])},
+        onSync:updates=>{if(!active())return;const patches=new Map(updates.map(row=>[row.id,row]));setRows(current=>mergeReturnedBookings(current,current.map(row=>patches.has(row.id)?{...row,...patches.get(row.id)}:row)))},
+        onProgress:count=>{if(active())setHistoryCount(count)},onComplete:()=>{if(active()){backgroundInFlight.current=false;setHistoryLoading(false)}},
+        onWarning:message=>{if(active())setResultSyncWarning(message)},
+        onBackgroundError:message=>{if(active()){backgroundInFlight.current=false;setHistoryLoading(false);setHistoryError(message)}},
+      });
+    }catch(error){if(active()){backgroundInFlight.current=false;setError(error instanceof Error?error.message:'訂單讀取失敗，請稍後重試');setHistoryLoading(false)}}
+    finally{if(active())setBookingsLoading(false)}
   }
   useEffect(()=>{
     const media=window.matchMedia("(max-width:760px)");
@@ -382,7 +389,7 @@ export default function Staff() {
     update();media.addEventListener("change",update);return()=>media.removeEventListener("change",update);
   },[]);
   useEffect(()=>setVideoPage(1),[videoStatusFilter,videoDataFilter,videoSortBy,videoCustomerSearch,videoBookingSearch,videoDateFrom,videoDateTo,selectedDate,showUpcomingVideo,showNewVideo]);
-  useEffect(()=>{const refresh=()=>{if(document.visibilityState==="visible")void load();};window.addEventListener("focus",refresh);window.addEventListener("rsao-consultation-returned",refresh);return()=>{window.removeEventListener("focus",refresh);window.removeEventListener("rsao-consultation-returned",refresh);};},[]);
+  useEffect(()=>{const focus=()=>{if(document.visibilityState==="visible"&&!backgroundInFlight.current)void load();},returned=()=>{if(document.visibilityState==="visible")void load();};window.addEventListener("focus",focus);window.addEventListener("rsao-consultation-returned",returned);return()=>{window.removeEventListener("focus",focus);window.removeEventListener("rsao-consultation-returned",returned);};},[]);
   useEffect(() => {
     const saved=localStorage.getItem("lin_a_sao_staff_password");if(saved){setPassword(saved);setRememberPassword(true)}
     const savedSort=localStorage.getItem("lin_a_sao_staff_paid_sort");if(savedSort==="paid_asc"||savedSort==="paid_desc")setSortBy(savedSort);
@@ -504,7 +511,7 @@ export default function Staff() {
     try{
       const r=await staffPost({bookingNo:paymentActions.booking_no,action}),j=await r.json();
       if(!r.ok)throw new Error(j.error||`${label}失敗`);
-      setPaymentActions(null);setEditing(null);await load();
+      setPaymentActions(null);setEditing(null);await load(paymentActions.booking_no);
       alert(action==="manual_refund"?(j.lineNotified?"已更新為手動退款，並已傳送取消 LINE 訊息":`已更新為手動退款，但 LINE 訊息未送出：${j.lineError||"請檢查 LINE 設定"}`):`${label}完成`);
     }catch(error){alert(error instanceof Error?error.message:`${label}失敗`)}finally{setPaymentActionBusy(false)}
   }
@@ -765,7 +772,8 @@ export default function Staff() {
       {profileCopyToast&&<div className="profileCopyToast" role="status">✓ {profileCopyToast}</div>}
       {bookingsLoading ? <p className="staffLoadingStatus" role="status">正在載入預約資料…</p> : error && <div className="error" role="alert">{error}<button type="button" onClick={()=>void load()}>重新載入</button></div>}
       <MonthlyRevenue />
-      <PendingWork onPayment={setPaymentActions} bookings={rows} submissionStatus={submissionStatus} onManualResult={markManualResult} manualBusy={manualResultBusy} onViewUser={x=>setUserView({...x.customers,_booking:x})} documentActions={x=>documentActions(x,false,false)} onRefresh={load} warning={bookingsLoading?"":resultSyncWarning} loading={bookingsLoading}/>
+      {(historyLoading||historyError)&&<p role="status" className="staffHistoryLoading">{historyError?`背景資料尚未完整：${historyError}`:`已先顯示近7天與即將到來的預約，歷史資料及回傳狀態載入中（本次已讀取 ${historyCount} 筆）`}{historyError&&<button onClick={()=>void load()}>重試背景載入</button>}</p>}
+      <PendingWork backgroundLoading={historyLoading||Boolean(historyError)} onPayment={setPaymentActions} bookings={rows} submissionStatus={submissionStatus} onManualResult={markManualResult} manualBusy={manualResultBusy} onViewUser={x=>setUserView({...x.customers,_booking:x})} documentActions={x=>documentActions(x,false,false)} onRefresh={load} warning={bookingsLoading?"":resultSyncWarning} loading={bookingsLoading}/>
       <section className="staffBookingSection videoBookingSection">
         <h2 className="staffSectionTitle">視訊預約</h2>
         <div className="textBookingTools videoBookingTools">
@@ -1075,7 +1083,7 @@ export default function Staff() {
           </div>
         </div>
       )}
-      {paymentActions&&<div className="modalBackdrop priorityModal" onClick={()=>!paymentActionBusy&&setPaymentActions(null)}><div className="modal paymentActionModal" onClick={e=>e.stopPropagation()}><button className="staffModalClose paymentActionClose" aria-label="關閉" disabled={paymentActionBusy} onClick={()=>setPaymentActions(null)}>×</button><div className="paymentActionHeader"><h2>付款狀態操作</h2><p>請確認訂單內容與金額後再執行操作</p></div>{paymentReportEligibility(paymentActions).late&&paymentActions.transfer_reported_at&&<p role="alert">已收到逾期付款回報。請人工確認預約安排或退款，不會自動恢復原時段或名額。</p>}<div className="paymentActionOrder"><span>訂單編號</span><strong>{paymentActions.booking_no}</strong></div><div className="paymentActionItems"><h3>預約項目</h3>{bookingItemRows(paymentActions).length?<div>{bookingItemRows(paymentActions).map((row:{label:string;amount:number},index:number)=><p key={`${paymentActions.id}-payment-item-${index}`}><span>{index+1}</span><b>{row.label}</b><strong>NT$ {row.amount.toLocaleString("zh-TW")}</strong></p>)}</div>:<p className="paymentActionEmpty">沒有項目資料</p>}</div><div className="paymentActionTotal"><span>訂單總金額</span><strong>NT$ {Number(paymentActions.total_price||0).toLocaleString("zh-TW")}</strong></div>{paymentActions.payment_status==="paid"&&<div className="paymentReceiptSummary"><div><span>付款方式</span><b>{paymentMethodText(paymentActions)}</b></div><div><span>核帳時間</span><b>{paymentActions.paid_at?new Date(paymentActions.paid_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"未記錄"}</b></div>{paymentActions.payment_provider_trade_no&&<div><span>藍新交易序號</span><b>{paymentActions.payment_provider_trade_no}</b></div>}</div>}{paymentActions.transfer_status&&<div className="transferProof"><h3>用戶回報的付款資料</h3><dl><div><dt>{paymentProofLabel(paymentActions)}</dt><dd>{paymentActions.transfer_account_last5||"未填"}</dd></div><div><dt>付款金額</dt><dd>NT$ {Number(paymentActions.transfer_amount||0).toLocaleString("zh-TW")}</dd></div><div><dt>用戶回填時間</dt><dd>{paymentActions.transfer_reported_at?new Date(paymentActions.transfer_reported_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"尚未回填"}</dd></div></dl><p>請先核對實際銀行或刷卡交易紀錄，再按「已核帳，設為付款」。回填碼數僅供比對。</p></div>}{paymentActions.payment_status==="paid"&&<div className={`paymentNotificationStatus ${paymentActions.payment_notification_status||"pending"}`}><h3>付款後填單訊息</h3><b>{paymentActions.payment_notification_status==="sent"?"已成功送出":paymentActions.payment_notification_status==="skipped"?"此訂單不傳送 LINE":paymentActions.payment_notification_status==="failed"?"重試已停止":"等待自動重試"}</b>{paymentActions.payment_notification_error&&<p>{paymentActions.payment_notification_error}</p>}<small>已嘗試 {Number(paymentActions.payment_notification_attempts||0)} 次{paymentActions.payment_notification_next_retry_at?`・下次 ${new Date(paymentActions.payment_notification_next_retry_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})}`:""}</small>{paymentActions.payment_notification_status!=="sent"&&paymentActions.payment_notification_status!=="skipped"&&<button disabled={paymentActionBusy} onClick={()=>void retryPaymentNotification(paymentActions.booking_no)}>立即重試傳送</button>}</div>}{paymentActions.payment_status==="paid"?<button className="dangerAction" disabled={paymentActionBusy} onClick={()=>{if(confirm(`是否確定要手動退款並取消訂單 ${paymentActions.booking_no}？`))void changePaymentState("manual_refund")}}>手動退款</button>:<>{!isCreditReview(paymentActions)&&!paymentReportEligibility(paymentActions).late&&<button className="resendPaymentButton" disabled={paymentActionBusy} onClick={()=>void resendPayment(paymentActions.booking_no)}>再次傳送付款訊息（期限重新計算12小時）</button>}<div className="paymentActionChoices"><button className="dangerAction" disabled={paymentActionBusy} onClick={()=>{if(confirm(`是否確定要取消訂單 ${paymentActions.booking_no}？`))void changePaymentState("cancel_booking")}}>取消訂單</button><button className="manualPaidButton" disabled={paymentActionBusy||paymentReportEligibility(paymentActions).late||(isCreditReview(paymentActions)&&(!/^\d{4}$/.test(paymentActions.transfer_account_last5||"")||!paymentActions.transfer_reported_at))} onClick={()=>{if(confirm(`是否已核對實際付款紀錄，確定將訂單 ${paymentActions.booking_no} 設為已付款？`))void changePaymentState("mark_paid")}}>已核帳，設為付款</button></div></>}</div></div>}
+      {paymentActions&&<div className="modalBackdrop priorityModal" onClick={()=>!paymentActionBusy&&setPaymentActions(null)}><div className="modal paymentActionModal" onClick={e=>e.stopPropagation()}><button className="staffModalClose paymentActionClose" aria-label="關閉" disabled={paymentActionBusy} onClick={()=>setPaymentActions(null)}>×</button><div className="paymentActionHeader"><h2>付款狀態操作</h2><p>請確認訂單內容與金額後再執行操作</p></div>{paymentReportEligibility(paymentActions).late&&paymentActions.transfer_reported_at&&<p role="alert">已收到逾期付款回報。請人工確認預約安排或退款，不會自動恢復原時段或名額。</p>}<div className="paymentActionOrder"><span>訂單編號</span><strong>{paymentActions.booking_no}</strong></div><div className="paymentActionItems"><h3>預約項目</h3>{bookingItemRows(paymentActions).length?<div>{bookingItemRows(paymentActions).map((row:{label:string;amount:number},index:number)=><p key={`${paymentActions.id}-payment-item-${index}`}><span>{index+1}</span><b>{row.label}</b><strong>NT$ {row.amount.toLocaleString("zh-TW")}</strong></p>)}</div>:<p className="paymentActionEmpty">沒有項目資料</p>}</div><div className="paymentActionTotal"><span>訂單總金額</span><strong>NT$ {Number(paymentActions.total_price||0).toLocaleString("zh-TW")}</strong></div>{paymentActions.payment_status==="paid"&&<div className="paymentReceiptSummary"><div><span>付款方式</span><b>{paymentMethodText(paymentActions)}</b></div><div><span>核帳時間</span><b>{paymentActions.paid_at?new Date(paymentActions.paid_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"未記錄"}</b></div>{paymentActions.payment_provider_trade_no&&<div><span>藍新交易序號</span><b>{paymentActions.payment_provider_trade_no}</b></div>}</div>}{paymentActions.transfer_status&&<div className="transferProof"><h3>用戶回報的付款資料</h3>{paymentActions.payment_provider_type==='CREDIT_REPORTED'&&<p role="alert">這是用戶自行回報的刷卡資料，尚未收到金流成功確認。請至藍新核對實際成功交易後，才按核帳。</p>}<dl><div><dt>{paymentProofLabel(paymentActions)}</dt><dd>{paymentActions.transfer_account_last5||"未填"}</dd></div><div><dt>付款金額</dt><dd>NT$ {Number(paymentActions.transfer_amount||0).toLocaleString("zh-TW")}</dd></div><div><dt>用戶回填時間</dt><dd>{paymentActions.transfer_reported_at?new Date(paymentActions.transfer_reported_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"}):"尚未回填"}</dd></div></dl><p>請先核對實際銀行或刷卡交易紀錄，再按「已核帳，設為付款」。回填碼數僅供比對。</p></div>}{paymentActions.payment_status==="paid"&&<div className={`paymentNotificationStatus ${paymentActions.payment_notification_status||"pending"}`}><h3>付款後填單訊息</h3><b>{paymentActions.payment_notification_status==="sent"?"已成功送出":paymentActions.payment_notification_status==="skipped"?"此訂單不傳送 LINE":paymentActions.payment_notification_status==="failed"?"重試已停止":"等待自動重試"}</b>{paymentActions.payment_notification_error&&<p>{paymentActions.payment_notification_error}</p>}<small>已嘗試 {Number(paymentActions.payment_notification_attempts||0)} 次{paymentActions.payment_notification_next_retry_at?`・下次 ${new Date(paymentActions.payment_notification_next_retry_at).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})}`:""}</small>{paymentActions.payment_notification_status!=="sent"&&paymentActions.payment_notification_status!=="skipped"&&<button disabled={paymentActionBusy} onClick={()=>void retryPaymentNotification(paymentActions.booking_no)}>立即重試傳送</button>}</div>}{paymentActions.payment_status==="paid"?<button className="dangerAction" disabled={paymentActionBusy} onClick={()=>{if(confirm(`是否確定要手動退款並取消訂單 ${paymentActions.booking_no}？`))void changePaymentState("manual_refund")}}>手動退款</button>:<>{!isCreditReview(paymentActions)&&!paymentReportEligibility(paymentActions).late&&<button className="resendPaymentButton" disabled={paymentActionBusy} onClick={()=>void resendPayment(paymentActions.booking_no)}>再次傳送付款訊息（期限重新計算12小時）</button>}<div className="paymentActionChoices"><button className="dangerAction" disabled={paymentActionBusy} onClick={()=>{if(confirm(`是否確定要取消訂單 ${paymentActions.booking_no}？`))void changePaymentState("cancel_booking")}}>取消訂單</button><button className="manualPaidButton" disabled={paymentActionBusy||paymentReportEligibility(paymentActions).late||(isCreditReview(paymentActions)&&(!/^\d{4}$/.test(paymentActions.transfer_account_last5||"")||!paymentActions.transfer_reported_at))} onClick={()=>{if(confirm(`是否已核對實際付款紀錄，確定將訂單 ${paymentActions.booking_no} 設為已付款？`))void changePaymentState("mark_paid")}}>已核帳，設為付款</button></div></>}</div></div>}
       {editing && (
         <div className="modalBackdrop" onClick={() => setEditing(null)}>
           <div

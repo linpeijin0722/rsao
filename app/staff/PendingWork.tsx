@@ -29,25 +29,25 @@ const categories: { kind: PendingKind; title: string; description: string }[] = 
   { kind: "newborn", title: "新生兒命名", description: "已付款的新生兒命名訂單；無論是否填寫資料，在結果回傳前都會顯示。" },
   { kind: "special", title: "特殊事件", description: "已加入待處理的特殊情況；點星星可查看、編輯或取消待處理，備註仍保留。" },
 ];
-export default function PendingWork({ bookings, submissionStatus, onManualResult, manualBusy, onViewUser, onPayment, documentActions, onRefresh, warning, loading }: {
-  bookings: any[]; submissionStatus: (booking: any) => ReactNode; onManualResult: (booking: any) => void; manualBusy: boolean;
+export default function PendingWork({ bookings, submissionStatus, onManualResult, manualBusy, onViewUser, onPayment, documentActions, onRefresh, warning, loading,backgroundLoading=false }: {
+  backgroundLoading?:boolean;bookings: any[]; submissionStatus: (booking: any) => ReactNode; onManualResult: (booking: any) => void; manualBusy: boolean;
   onViewUser: (booking: any) => void;
   onPayment: (booking: any) => void;
   documentActions: (booking: any) => ReactNode; onRefresh: () => Promise<void>; warning: string; loading: boolean;
 }) {
   const [kind, setKind] = useState<PendingKind>("video-unwritten");
   const [now, setNow] = useState(Date.now());
-  const [resolving,setResolving]=useState(''),[resolveError,setResolveError]=useState('');
+  const [resolving,setResolving]=useState(''),[resolveError,setResolveError]=useState(''),[localHandled,setLocalHandled]=useState<Record<string,string>>({});
   async function finishLatePayment(booking:any){
     if(resolving)return;
     if(!confirm('確認此筆逾期款項已處理完畢？儲存後移出待處理區，付款與預約狀態保持原紀錄。'))return;
     setResolving(booking.id);setResolveError('');
-    try{const response=await fetch('/api/staff/bookings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'resolve_late_payment',bookingNo:booking.booking_no,proof:paymentProofFingerprint(booking)})}),result=await response.json();if(!response.ok)throw Error(result.error||'儲存失敗');await onRefresh()}catch(error){setResolveError(error instanceof Error?error.message:'儲存失敗，請重試')}finally{setResolving('')}
+    try{const response=await fetch('/api/staff/bookings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'resolve_late_payment',bookingNo:booking.booking_no,proof:paymentProofFingerprint(booking)})}),result=await response.json();if(!response.ok)throw Error(result.error||'儲存失敗');setLocalHandled(current=>({...current,[booking.id]:paymentProofFingerprint(booking)}));await onRefresh()}catch(error){setResolveError(error instanceof Error?error.message:'儲存失敗，請重試')}finally{setResolving('')}
   }
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
-  const all = pendingBookings(bookings, now), entries = all.filter(entry => entry.kind === kind);
+  const all = pendingBookings(bookings.filter(booking=>localHandled[booking.id]!==paymentProofFingerprint(booking)), now), entries = all.filter(entry => entry.kind === kind);
   return <section className="pendingWork" aria-labelledby="pending-work-title" aria-busy={loading}>
-    <header><div><h2 id="pending-work-title">待處理區 <span>{new Set(all.map(entry=>entry.booking.id||entry.booking.booking_no)).size} 筆</span></h2><p>依台灣時間判斷・完成處理並更新後自動移出</p></div>
+    <header><div><h2 id="pending-work-title">待處理區 <span>{new Set(all.map(entry=>entry.booking.id||entry.booking.booking_no)).size} 筆</span></h2><p>依台灣時間判斷・完成處理並更新後自動移出{backgroundLoading?"・歷史待處理數量仍在更新":""}</p></div>
       <button type="button" disabled={loading} onClick={() => void onRefresh()}>{loading ? "更新中…" : "重新整理狀態"}</button></header>
     <div className="pendingWorkTabs" role="group" aria-label="待處理類型">{categories.map(category =>
       <button type="button" key={category.kind} aria-pressed={kind === category.kind} onClick={() => setKind(category.kind)}>
@@ -71,6 +71,6 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
       <div className="pendingWorkOrder"><small>{booking.booking_no}</small></div>
       <div className="pendingWorkActions">{kind === "special" ? <><p className="pendingSpecialPreview">{booking.special_note?.content}</p>{documentActions(booking)}</> : kind === "payment" ? <><button type="button" onClick={() => onPayment(booking)}>核帳／查看轉帳資料</button>{paymentReportEligibility(booking).late&&<button type="button" disabled={Boolean(resolving)} onClick={()=>void finishLatePayment(booking)}>{resolving===booking.id?"儲存中…":"已處理完畢"}</button>}</> : kind === "video-unwritten" || kind === "result" || kind === "newborn" ? <>{documentActions(booking)}<button type="button" disabled={manualBusy} onClick={() => onManualResult(booking)}>標記結果已回傳</button></> : <span>—</span>}</div>
     </article>)}</div>
-    {!entries.length && <p className="pendingWorkEmpty">{loading ? "正在更新訂單與回傳狀態…" : "此類目前沒有待處理訂單"}</p>}
+    {!entries.length && <p className="pendingWorkEmpty">{loading ? "正在更新訂單與回傳狀態…" : backgroundLoading?"歷史待處理資料仍在載入，數量尚未完整":"此類目前沒有待處理訂單"}</p>}
   </section>;
 }

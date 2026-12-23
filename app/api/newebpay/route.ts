@@ -1,3 +1,4 @@
+import {isCreditReview} from "@/lib/payment-review";
 import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { verifyLineSession } from "@/lib/line-session";
@@ -21,7 +22,7 @@ export async function POST(request: NextRequest) {
       .single();
     const { data: booking, error } = await db
       .from("bookings")
-      .select("booking_no,total_price,payment_method,payment_status,status,payment_provider_trade_no")
+      .select("booking_no,total_price,payment_method,payment_status,status,payment_provider_type,payment_provider_trade_no")
       .eq("booking_no", bookingNo)
       .eq("customer_id", customer?.id || "00000000-0000-0000-0000-000000000000")
       .single();
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest) {
     if(booking.payment_status==="paid")return NextResponse.json({error:"此訂單已付款"},{status:409});
 
     if(!['pending_payment','confirmed'].includes(booking.status))return NextResponse.json({error:'此訂單已取消或失效'},{status:409});
-    if(booking.payment_method==='credit_card'&&booking.payment_provider_trade_no)return NextResponse.json({error:'已收到信用卡付款，等待核帳，請勿再次付款'},{status:409});
+    if(isCreditReview(booking))return NextResponse.json({error:'已收到信用卡付款，等待核帳，請勿再次付款'},{status:409});
     const config = newebpayConfig();
     const origin = process.env.NEXT_PUBLIC_SITE_URL || request.nextUrl.origin;
     const supportedMethods=new Set(["CREDIT","APPLEPAY","SAMSUNGPAY","ESUNWALLET","CVS","BARCODE"]);

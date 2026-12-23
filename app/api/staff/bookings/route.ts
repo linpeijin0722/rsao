@@ -10,31 +10,34 @@ import { bookingStatusFlex, pushLineFlex } from "@/lib/line-message";
 import { createConsultationDocuments, markConsultationOrderCancelled, wasDocumentEditedBy } from "@/lib/google-consultation-docs";
 import { syncBookingCalendar } from "@/lib/google-calendar";
 import { sendPaidBookingNotification } from "@/lib/payment-notification";
-export async function GET() {
-  if (!isAdminSession((await cookies()).get("admin_session")?.value))
-    return NextResponse.json({ error: "未登入" }, { status: 401 });
-  const db = adminSupabase();
-  const [{ data, error }, { data: customers, error: customerError }, { data: consultationProfiles, error: profileError }, {data:paymentSettings},{data:bankAccounts,error:bankError}] = await Promise.all([db
-    .from("bookings")
-    .select(
-      "id,booking_no,slot_start,total_price,payment_method,payment_status,collection_source,payment_provider,payment_provider_trade_no,payment_provider_type,payment_notification_status,payment_notification_error,payment_notification_attempts,payment_notification_last_attempt_at,payment_notification_next_retry_at,transfer_account_last5,transfer_reported_at,transfer_time,transfer_amount,transfer_status,data_submitted_at,data_submission_source,consultation_result_returned_at,consultation_result_detected_at,consultation_result_manual_at,status,cancellation_reason,expires_at,paid_at,created_at,google_calendar_event_id,customers(id,line_user_id,line_display_name,line_picture_url,full_name,phone,gender,full_address,birth_date,lunar_birth_text,zodiac,birth_shichen),consultation_methods(id,code,title,base_price),booking_details(id,item_id,item_title,unit_price,quantity,line_total,google_document_id,google_document_url,google_document_created_at,google_sheet_url,booking_items(code),booking_detail_sub_items(sub_item_id,sub_item_title,unit_price,quantity,line_total),booking_detail_profiles(profile_id,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data)),booking_consultation_answers(id,profile_id,questions,extra_data,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data),booking_answer_participants(position,profile_id,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data))))",
-    )
-    .order("created_at", { ascending: false }), db
-    .from("customers")
-    .select("id,line_user_id,line_display_name,line_picture_url,full_name,birth_date,created_at")
-    .not("line_user_id", "is", null)
-    .not("full_name", "is", null)
-    .neq("full_name", "")
-    .order("created_at", { ascending: false }), db
-    .from("consultation_profiles")
-    .select("id,customer_id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data")
-    .order("name", { ascending: true }),db.from("booking_system_settings").select("payment_mode,bank_account_key,gateway_disabled_until,gateway_failure_reason").eq("id",true).maybeSingle(),db.from("bank_accounts").select("*").eq("archived",false).order("label")]);
-  if (error || customerError || profileError) {
-    const message = error?.message || customerError?.message || profileError?.message || "讀取訂單失敗";
-    return NextResponse.json({ error: /data_submission_source|consultation_result_(?:returned|detected|manual)_at/.test(message)
-      ? "資料庫尚未更新：請先在 Supabase 依序執行 052_pending_result_status.sql 與 053_manual_results_and_video_time_off.sql，再重新整理後台。" : message }, { status: 500 });
-  }
-  if(paymentSettings?.payment_mode==="auto")paymentSettings.payment_mode="bank_transfer";
+let returnedIdsPromise:Promise<Set<string>>|null=null,returnedIdsAt=0;
+function cachedReturnedIds(){if(!returnedIdsPromise||Date.now()-returnedIdsAt>60000){returnedIdsAt=Date.now();returnedIdsPromise=listReturnedConsultationDocumentIds().catch(error=>{returnedIdsPromise=null;throw error})}return returnedIdsPromise;}
+export async function GET(request?:NextRequest){
+ if(!isAdminSession((await cookies()).get('admin_session')?.value))return NextResponse.json({error:'未登入'},{status:401});
+ const params=request?.nextUrl?.searchParams||new URLSearchParams(),phase=params.get('phase')||'legacy',db=adminSupabase(),limit=100;
+ if(!['legacy','recent','history','auxiliary','one','sync'].includes(phase))return NextResponse.json({error:'不支援的載入方式'},{status:400});
+ if(phase==='sync'){
+  const ids=(params.get('ids')||'').split(',').filter(Boolean);if(!ids.length||ids.length>100||ids.some(id=>! /^[a-f0-9-]{36}$/i.test(id)))return NextResponse.json({error:'訂單識別資料不正確'},{status:400});
+  const {data,error}=await db.from('bookings').select('id,booking_no,payment_status,status,data_submitted_at,consultation_result_returned_at,consultation_result_detected_at,consultation_result_manual_at,booking_details(google_document_id)').in('id',ids);
+  if(error)return NextResponse.json({error:error.message},{status:500});
+  let resultSyncWarning='';try{await syncReturnedStatus(db,data||[],cachedReturnedIds)}catch{resultSyncWarning='回傳資料夾暫時無法同步，請稍後重試'}
+  return NextResponse.json({bookings:(data||[]).map(row=>({id:row.id,consultation_result_returned_at:row.consultation_result_returned_at,consultation_result_detected_at:row.consultation_result_detected_at,consultation_result_manual_at:row.consultation_result_manual_at})),resultSyncWarning},{headers:{'Cache-Control':'no-store'}});
+ }
+ const cutoff=params.get('cutoff')||new Date(Date.now()-7*86400000).toISOString(),offset=Number(params.get('offset')||0);
+ if(!Number.isFinite(Date.parse(cutoff))||!Number.isSafeInteger(offset)||offset<0)return NextResponse.json({error:'載入範圍不正確'},{status:400});
+ let query=db.from('bookings').select('id,booking_no,slot_start,total_price,payment_method,payment_status,collection_source,payment_provider,payment_provider_trade_no,payment_provider_type,payment_notification_status,payment_notification_error,payment_notification_attempts,payment_notification_last_attempt_at,payment_notification_next_retry_at,transfer_account_last5,transfer_reported_at,transfer_time,transfer_amount,transfer_status,data_submitted_at,data_submission_source,consultation_result_returned_at,consultation_result_detected_at,consultation_result_manual_at,status,cancellation_reason,expires_at,paid_at,created_at,google_calendar_event_id,customers(id,line_user_id,line_display_name,line_picture_url,full_name,phone,gender,full_address,birth_date,lunar_birth_text,zodiac,birth_shichen),consultation_methods(id,code,title,base_price),booking_details(id,item_id,item_title,unit_price,quantity,line_total,google_document_id,google_document_url,google_document_created_at,google_sheet_url,booking_items(code),booking_detail_sub_items(sub_item_id,sub_item_title,unit_price,quantity,line_total),booking_detail_profiles(profile_id,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data)),booking_consultation_answers(id,profile_id,questions,extra_data,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data),booking_answer_participants(position,profile_id,consultation_profiles(id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data))))').order('created_at',{ascending:false}).order('id',{ascending:false});
+ if(phase==='recent')query=query.or(`created_at.gte.${new Date(cutoff).toISOString()},slot_start.gte.${new Date(cutoff).toISOString()}`).range(offset,offset+limit-1);
+ if(phase==='history')query=query.lt('created_at',new Date(cutoff).toISOString()).or(`slot_start.is.null,slot_start.lt.${new Date(cutoff).toISOString()}`).range(offset,offset+limit-1);
+ if(phase==='one')query=query.eq('booking_no',params.get('bookingNo')||'').limit(1);
+ const auxiliary=['legacy','auxiliary'].includes(phase),empty=()=>Promise.resolve({data:[],error:null});
+ const [{data,error},{data:customers,error:customerError},{data:consultationProfiles,error:profileError},{data:paymentSettings},{data:bankAccounts,error:bankError}]=await Promise.all([
+ phase==='auxiliary'?empty():query,
+ auxiliary?db.from('customers').select('id,line_user_id,line_display_name,line_picture_url,full_name,birth_date,created_at').order('created_at',{ascending:false}):empty(),
+ auxiliary?db.from('consultation_profiles').select('id,customer_id,profile_type,relationship,relationship_detail,name,gender,birth_date,lunar_birth_text,zodiac,birth_shichen,address,death_date,lunar_death_text,death_shichen,notes,owner_profile_id,photo_data').order('name',{ascending:true}):empty(),
+ auxiliary?db.from('booking_system_settings').select('payment_mode,bank_account_key,gateway_disabled_until,gateway_failure_reason').eq('id',true).maybeSingle():empty(),
+ auxiliary?db.from('bank_accounts').select('*').eq('archived',false).order('label'):empty()]) as any;
+ if(error||customerError||profileError)return NextResponse.json({error:error?.message||customerError?.message||profileError?.message||'預約讀取失敗'},{status:500});
+ if(paymentSettings?.payment_mode==='auto')paymentSettings.payment_mode='bank_transfer';
   const bookings:any[]=(data||[]) as any[];
   // Optional read keeps the booking list available before the new migration is installed.
   if(bookings.length){const handled=await db.from('bookings').select('id,transfer_resolution').in('id',bookings.map(row=>row.id));if(!handled.error){const values=new Map((handled.data||[]).map(row=>[row.id,row.transfer_resolution]));for(const booking of bookings)booking.transfer_resolution=values.get(booking.id)||null;}}
@@ -78,11 +81,11 @@ export async function GET() {
   if(bookings.length){const {data:schedules,error:scheduleError}=await adminSupabase().from('consultation_return_schedules').select('id,booking_no,scheduled_for,status,sent_at,last_error').in('booking_no',bookings.map(b=>b.booking_no)).order('created_at',{ascending:false});for(const booking of bookings){booking.return_schedules=(schedules||[]).filter(s=>s.booking_no===booking.booking_no);booking.return_schedule_error=!!scheduleError}}
   let specialNotesWarning="";
   if(bookingIds.length){try{const {data:notes,error:notesError}=await db.from("booking_special_notes").select("booking_id,content,pending,revision,updated_at").in("booking_id",bookingIds);if(notesError)specialNotesWarning="特殊情況備註尚未就緒，請確認062資料庫更新。";const byBooking=new Map((notes||[]).map(note=>[note.booking_id,note]));for(const booking of bookings)booking.special_note=byBooking.get(booking.id)||null;}catch{specialNotesWarning="特殊情況備註暫時無法讀取；預約列表仍可查看。";}}
-  let resultSyncWarning = "";
-  try { await syncReturnedStatus(db, bookings, listReturnedConsultationDocumentIds); }
-  catch (error) { console.error("回傳資料夾同步失敗", error); resultSyncWarning = "已回傳資料夾暫時無法同步，請稍後重新整理；若持續發生，請確認 Google 服務帳號具有資料夾讀取權限"; }
-  return NextResponse.json({ specialNotesWarning, bankAccountWarning:bankError?"收款帳號管理尚未就緒，請確認058資料庫更新；預約列表仍可正常查看。":"", resultSyncWarning, bookings, customers: customers || [], consultationProfiles: consultationProfiles || [],paymentSettings,bankAccounts:bankAccounts||[] });
+  let resultSyncWarning='';
+  if(phase==='legacy')try{await syncReturnedStatus(db,bookings,cachedReturnedIds)}catch{resultSyncWarning='回傳資料夾暫時無法同步，請稍後重試'}
+  return NextResponse.json({specialNotesWarning,resultSyncWarning,bookings,customers:customers||[],consultationProfiles:consultationProfiles||[],paymentSettings,bankAccounts:bankAccounts||[],bankAccountWarning:bankError?'收款帳號管理尚未就緒；預約列表仍可查看':'',pagination:{phase,cutoff,nextOffset:['recent','history'].includes(phase)&&bookings.length===limit?offset+limit:null}},{headers:{'Cache-Control':'no-store'}});
 }
+
 export async function POST(request: NextRequest) {
   if (!isAdminSession((await cookies()).get("admin_session")?.value))
     return NextResponse.json({ error: "未登入" }, { status: 401 });
@@ -367,7 +370,7 @@ export async function POST(request: NextRequest) {
   if(!['pending_payment','confirmed'].includes(current.status))return NextResponse.json({error:'此訂單已取消或失效，不能核帳'},{status:409});
   if(paymentReportEligibility(current).late)return NextResponse.json({error:'逾期款項請先人工確認預約時段或退款安排，不能直接恢復原預約'},{status:409});
   const credit=isCreditReview(current);
-  if(credit&&(!current.payment_provider_trade_no||!/^\d{4}$/.test(current.transfer_account_last5||'')||!current.transfer_reported_at))return NextResponse.json({error:'請先確認刷卡成功且用戶已回填信用卡末四碼，再手動核帳'},{status:400});
+  if(credit&&(!/^\d{4}$/.test(current.transfer_account_last5||'')||!current.transfer_reported_at))return NextResponse.json({error:'請先至藍新確認刷卡紀錄，並確認用戶已回填信用卡末四碼，再手動核帳'},{status:400});
   const { data, error } = await db.from("bookings").update({
     payment_status: "paid",
     payment_method:credit?"credit_card":"transfer",

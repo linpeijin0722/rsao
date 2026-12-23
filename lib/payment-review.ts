@@ -1,4 +1,5 @@
-export const isCreditReview=(booking:any)=>booking?.payment_method==='credit_card'&&Boolean(booking?.payment_provider_trade_no);
+export const hasVerifiedCreditPayment=(booking:any)=>booking?.payment_method==='credit_card'&&Boolean(booking?.payment_provider_trade_no);
+export const isCreditReview=(booking:any)=>hasVerifiedCreditPayment(booking)||(booking?.payment_method==='credit_card'&&booking?.payment_provider_type==='CREDIT_REPORTED');
 // Preserve the legacy database column while validating four vs five digits by payment method.
 export const reportedPaymentAt=(booking:any)=>booking?.transfer_reported_at||booking?.paid_at||null;
 export function paymentProofLabel(booking:any){return isCreditReview(booking)?'信用卡末四碼':'轉帳末五碼'}

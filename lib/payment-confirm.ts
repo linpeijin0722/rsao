@@ -15,12 +15,12 @@ export async function confirmPayment(fields: Record<string, string>, site: strin
   );
 }
 
-export async function confirmNewebPayment(bookingNo: string, paymentType: string, site: string, tradeNo = "", amount?: number) {
+export async function confirmNewebPayment(bookingNo: string, paymentType: string, site: string, tradeNo = "", amount?: number,notify=true) {
   if (!bookingNo) return "";
   const normalized=paymentType.toUpperCase();
   // 銀行轉帳與信用卡均由後台核帳；其餘藍新付款方式維持原有流程。
   if (["VACC","WEBATM"].some(code=>normalized.includes(code))) return "";
-  if(normalized.includes("CREDIT"))return requestCreditPaymentReview(bookingNo,site,tradeNo,Number(amount),paymentType);
+  if(normalized.includes("CREDIT"))return requestCreditPaymentReview(bookingNo,site,tradeNo,Number(amount),paymentType,notify);
   const confirmedMethod=normalized.includes("LINEPAY")?"line_pay":normalized.includes("CREDIT")?"credit_card":"other";
   return confirmBookingPayment(
     bookingNo,

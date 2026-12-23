@@ -1,10 +1,10 @@
 import {adminSupabase} from "@/lib/supabase";
 import {pushLineText} from "@/lib/line-message";
-export async function requestCreditPaymentReview(bookingNo:string,site:string,tradeNo:string,amount:number,paymentType:string){
+export async function requestCreditPaymentReview(bookingNo:string,site:string,tradeNo:string,amount:number,paymentType:string,notify=true){
  const db=adminSupabase();
  const recorded=await db.rpc('record_credit_payment_review',{p_booking_no:bookingNo,p_trade_no:tradeNo,p_amount:amount,p_type:paymentType});
  if(recorded.error)throw Error(recorded.error.message);
- if(!recorded.data)return bookingNo;
+ if(!recorded.data||!notify)return bookingNo;
  const claim=await db.rpc('claim_credit_review_notice',{p_booking_no:bookingNo});if(claim.error)throw Error(claim.error.message);if(!claim.data)return bookingNo;
  const {data:booking,error}=await db.from('bookings').select('id,customers(line_user_id)').eq('booking_no',bookingNo).single();
  if(error||!booking)throw Error(error?.message||'找不到付款訂單');
