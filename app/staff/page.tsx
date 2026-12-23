@@ -134,6 +134,7 @@ const videoDateTimeText = (value: string) => {
 };
 export default function Staff() {
   const loadSequence=useRef(0),loadAbort=useRef<AbortController|null>(null),backgroundInFlight=useRef(false);
+  const [pendingPriorityRows,setPendingPriorityRows]=useState<any[]>([]),[priorityLoading,setPriorityLoading]=useState(true),[priorityFailed,setPriorityFailed]=useState(false),[historySyncLoading,setHistorySyncLoading]=useState(false);
   const [historyLoading,setHistoryLoading]=useState(false),[historyError,setHistoryError]=useState(''),[historyCount,setHistoryCount]=useState(0);
   useEffect(()=>()=>{loadSequence.current++;loadAbort.current?.abort()},[]);
   const [staffToolsOpen,setStaffToolsOpen]=useState(false);
@@ -369,18 +370,20 @@ export default function Staff() {
   }
   async function load(refreshBookingNo?:string){
     const sequence=++loadSequence.current;loadAbort.current?.abort();const controller=new AbortController();loadAbort.current=controller;
-    const active=()=>sequence===loadSequence.current&&!controller.signal.aborted;
-    backgroundInFlight.current=true;setBookingsLoading(true);setHistoryLoading(true);setHistoryError('');setError('');setResultSyncWarning('');
+    const active=()=>sequence===loadSequence.current&&!controller.signal.aborted;let priorityLoaded=false;
+    backgroundInFlight.current=true;setPriorityLoading(true);setPriorityFailed(false);setHistorySyncLoading(false);setBookingsLoading(true);setHistoryLoading(true);setHistoryError('');setError('');setResultSyncWarning('');
     try{
       await loadStaffBookingsProgressively({fetch:(...args)=>fetch(...args),signal:controller.signal,active,refreshBookingNo,
-        onPage:(bookings,first)=>{if(!active())return;setRows(current=>mergeStaffBookingPages(current,bookings));if(first)setBookingsLoading(false)},
+        onPage:(bookings,first)=>{if(!active())return;setRows(current=>mergeStaffBookingPages(current,bookings));setPendingPriorityRows(current=>mergeStaffBookingPages(current,bookings));if(first)setBookingsLoading(false)},
+        onPriorityPage:bookings=>{if(!active())return;setPendingPriorityRows(current=>mergeStaffBookingPages(current,bookings));setRows(current=>mergeStaffBookingPages(current,bookings.filter(row=>current.some(old=>old.id===row.id))))},
+        onPriorityComplete:()=>{if(active()){priorityLoaded=true;setPriorityLoading(false)}},onHistoryComplete:()=>{if(active()){setHistoryLoading(false);setHistorySyncLoading(true)}},
         onMetadata:j=>{if(!active())return;setManualCustomers(j.customers||[]);setCustomerProfiles(j.consultationProfiles||[]);setPaymentSettings(j.paymentSettings||null);setBankAccounts(j.bankAccounts||[])},
-        onSync:updates=>{if(!active())return;const patches=new Map(updates.map(row=>[row.id,row]));setRows(current=>mergeReturnedBookings(current,current.map(row=>patches.has(row.id)?{...row,...patches.get(row.id)}:row)))},
-        onProgress:count=>{if(active())setHistoryCount(count)},onComplete:()=>{if(active()){backgroundInFlight.current=false;setHistoryLoading(false)}},
+        onSync:updates=>{if(!active())return;const patches=new Map(updates.map(row=>[row.id,row]));setRows(current=>mergeReturnedBookings(current,current.map(row=>patches.has(row.id)?{...row,...patches.get(row.id)}:row)));setPendingPriorityRows(current=>mergeReturnedBookings(current,current.map(row=>patches.has(row.id)?{...row,...patches.get(row.id)}:row)))},
+        onProgress:count=>{if(active())setHistoryCount(count)},onComplete:()=>{if(active()){backgroundInFlight.current=false;setHistoryLoading(false);setHistorySyncLoading(false)}},
         onWarning:message=>{if(active())setResultSyncWarning(message)},
-        onBackgroundError:message=>{if(active()){backgroundInFlight.current=false;setHistoryLoading(false);setHistoryError(message)}},
+        onBackgroundError:message=>{if(active()){backgroundInFlight.current=false;setPriorityLoading(false);setPriorityFailed(!priorityLoaded);setHistorySyncLoading(false);setHistoryLoading(false);setHistoryError(message)}},
       });
-    }catch(error){if(active()){backgroundInFlight.current=false;setError(error instanceof Error?error.message:'訂單讀取失敗，請稍後重試');setHistoryLoading(false)}}
+    }catch(error){if(active()){backgroundInFlight.current=false;setPriorityLoading(false);setPriorityFailed(true);setHistorySyncLoading(false);setError(error instanceof Error?error.message:'訂單讀取失敗，請稍後重試');setHistoryLoading(false)}}
     finally{if(active())setBookingsLoading(false)}
   }
   useEffect(()=>{
@@ -772,8 +775,8 @@ export default function Staff() {
       {profileCopyToast&&<div className="profileCopyToast" role="status">✓ {profileCopyToast}</div>}
       {bookingsLoading ? <p className="staffLoadingStatus" role="status">正在載入預約資料…</p> : error && <div className="error" role="alert">{error}<button type="button" onClick={()=>void load()}>重新載入</button></div>}
       <MonthlyRevenue />
-      {(historyLoading||historyError)&&<p role="status" className="staffHistoryLoading">{historyError?`背景資料尚未完整：${historyError}`:`已先顯示近7天與即將到來的預約，歷史資料及回傳狀態載入中（本次已讀取 ${historyCount} 筆）`}{historyError&&<button onClick={()=>void load()}>重試背景載入</button>}</p>}
-      <PendingWork backgroundLoading={historyLoading||Boolean(historyError)} onPayment={setPaymentActions} bookings={rows} submissionStatus={submissionStatus} onManualResult={markManualResult} manualBusy={manualResultBusy} onViewUser={x=>setUserView({...x.customers,_booking:x})} documentActions={x=>documentActions(x,false,false)} onRefresh={load} warning={bookingsLoading?"":resultSyncWarning} loading={bookingsLoading}/>
+      {(historyLoading||historySyncLoading||historyError)&&<p role="status" className="staffHistoryLoading">{historyError?`背景資料尚未完整：${historyError}`:`下方先顯示近7天及即將到來的預約；${priorityLoading?"近14天待處理訂單優先載入中":historySyncLoading?"近14天待處理及歷史訂單已載入，回傳狀態背景同步中":"近14天待處理資料已優先載入，歷史待處理資料仍在載入，數量尚未完整"}（本次已讀取 ${historyCount} 筆）`}{historyError&&<button onClick={()=>void load()}>重試背景載入</button>}</p>}
+      <PendingWork priorityFailed={priorityFailed} priorityLoading={priorityLoading} backgroundLoading={historyLoading||historySyncLoading||Boolean(historyError)} onPayment={setPaymentActions} bookings={pendingPriorityRows} submissionStatus={submissionStatus} onManualResult={markManualResult} manualBusy={manualResultBusy} onViewUser={x=>setUserView({...x.customers,_booking:x})} documentActions={x=>documentActions(x,false,false)} onRefresh={load} warning={bookingsLoading?"":resultSyncWarning} loading={bookingsLoading}/>
       <section className="staffBookingSection videoBookingSection">
         <h2 className="staffSectionTitle">視訊預約</h2>
         <div className="textBookingTools videoBookingTools">
