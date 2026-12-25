@@ -1,4 +1,6 @@
 "use client";
+import CustomerEdit from "./CustomerEdit";
+import "./staff-settings-update.css";
 import {loadStaffBookingsProgressively,mergeStaffBookingPages} from "@/lib/staff-booking-pages";
 import {paymentReportEligibility,reportedPaymentAt,paymentReviewSummary,paymentProofLabel,isCreditReview} from "@/lib/payment-review";
 import {mergeReturnedBookings} from "@/lib/staff-pending";
@@ -172,6 +174,7 @@ export default function Staff() {
     [month, setMonth] = useState(taipeiDateKey().slice(0, 7)),
     [selectedDate, setSelectedDate] = useState(""),
     [editing, setEditing] = useState<any>(null),
+    [resendChoice,setResendChoice]=useState<string|null>(null),
     [userView, setUserView] = useState<any>(null),
     [dataView, setDataView] = useState<any[]>([]),
     [dataBooking, setDataBooking] = useState<any>(null),
@@ -526,10 +529,11 @@ export default function Staff() {
     setEditing(null); await load();
     alert(j.lineNotified ? "已標記為手動收款，並已傳送已付款 LINE 訊息" : `已標記為手動收款，但 LINE 訊息未送出：${j.lineError || "請檢查 LINE 設定"}`);
   }
-  async function resendPayment(no:string){
-    if(!confirm("確定再次傳送付款訊息？付款期限將從現在起重新計算12小時。"))return;
+  async function resendPayment(no:string,deadlineMode?:string){
+    if(!deadlineMode){setResendChoice(no);return;}
+    if(paymentActionBusy)return;
     setPaymentActionBusy(true);
-    try{const r=await staffPost({bookingNo:no,action:"resend_payment"}),j=await r.json();if(!r.ok)throw Error(j.error||"傳送失敗");setPaymentActions(null);await load();alert("已再次傳送付款訊息，付款期限為發送後12小時");}
+    try{const r=await staffPost({bookingNo:no,action:"resend_payment",deadlineMode}),j=await r.json();if(!r.ok)throw Error(j.error||"傳送失敗");setResendChoice(null);setPaymentActions(null);await load();alert(`已再次傳送付款訊息，期限：${new Date(j.expiresAt).toLocaleString("zh-TW",{timeZone:"Asia/Taipei"})}`);}
     catch(error){alert(error instanceof Error?error.message:"傳送失敗")}finally{setPaymentActionBusy(false)}
   }
   async function retryPaymentNotification(no:string){
@@ -888,6 +892,7 @@ export default function Staff() {
         )}
         <div className="staffRevenueCard videoRevenueCard"><div><span>視訊預約已付款總計</span><small>{videoDateFrom||videoDateTo?`付款日期：${videoDateFrom||"最早"} ～ ${videoDateTo||"今天"}`:"全部付款日期"}・共 {videoRevenueCount} 筆</small></div><strong>NT$ {videoRevenue.toLocaleString("zh-TW")}</strong><label><input type="checkbox" checked={excludeVideoBase} onChange={event=>setExcludeVideoBase(event.target.checked)}/><span>不計入視訊費用（每筆依系統設定扣除 NT$ {Number(methods.find(method=>method.code==="video")?.base_price||1200).toLocaleString("zh-TW")}）</span></label></div>
       </section>
+      {resendChoice&&<div className="modalBackdrop priorityModal paymentDeadlineChoices" style={{zIndex:10050}}><div className="modal"><h2>再次傳送付款訊息</h2><p>請選擇付款期限（台灣時間）</p>{(['original','renew12'] as const).map(mode=>{const booking=paymentActions||rows.find((b:any)=>b.booking_no===resendChoice),date=mode==='renew12'?new Date(Date.now()+12*3600000):new Date(booking?.expires_at),expired=!booking?.expires_at||Date.parse(booking.expires_at)<=Date.now()||!Number.isFinite(date.getTime())||date.getTime()<=Date.now();return <button key={mode} disabled={paymentActionBusy||expired} onClick={()=>void resendPayment(resendChoice,mode)}>{mode==='original'?'原期限':'期限重新計算12小時'}：{Number.isFinite(date.getTime())?date.toLocaleString('zh-TW',{timeZone:'Asia/Taipei'}):'未設定'}{expired?'（已過期）':''}</button>})}<button disabled={paymentActionBusy} onClick={()=>setResendChoice(null)}>取消</button></div></div>}
       {userView && (
         <div className="modalBackdrop priorityModal" onClick={() => setUserView(null)}>
           <div
@@ -898,7 +903,7 @@ export default function Staff() {
               {userView.line_picture_url ? <img src={userView.line_picture_url} alt="LINE 頭像" /> : <span className="avatarFallback">LINE</span>}
               <span className="userProfileAvatarHint">開啟 LINE 後台</span>
             </button>
-            <h2>{userView.line_display_name}</h2>
+            <h2>{userView.line_display_name}</h2><CustomerEdit key={userView.id} customer={userView} onSaved={profile=>{setUserView({...userView,...profile});void load()}}/>
             <p className="userProfileQuickTip"><b>點擊頭像</b>即可複製 LINE 名稱並另開官方 LINE 後台，進入後直接貼上搜尋。</p>
             <div className="staffCustomerProfile">
               <div><span>姓名</span><b>{userView.full_name || "尚未填寫"}</b></div>

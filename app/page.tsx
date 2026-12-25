@@ -608,6 +608,7 @@ export default function Page() {
           <dl><div><dt>商店地址</dt><dd>新北市林口區粉寮路二段88巷22號之一</dd></div><div><dt>客服方式</dt><dd>LINE 官方帳號 @405unxzn</dd></div></dl>
           <a className="publicLinePrimary" href={officialLineUrl} target="_blank" rel="noopener noreferrer">開啟 LINE 客服</a>
         </section>}
+        {screen==="method"&&<div style={{textAlign:"right",padding:"10px 20px"}}><a href="/service-temple" target="_blank" rel="noopener noreferrer">服務宮廟與廟方聯絡</a></div>}
         <nav className="stepBar">
           <div className="stepTrail">
             {stepStart > 0 && <i className="stepLead">›</i>}

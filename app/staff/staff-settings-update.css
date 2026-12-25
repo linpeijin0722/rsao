@@ -1,0 +1,4 @@
+.paymentDeadlineChoices .modal>button{display:block;width:100%;white-space:normal;text-align:left;padding:14px 16px;margin:12px 0;border:1px solid #cdbdb0;border-radius:10px;line-height:1.7;background:#fffaf5;color:#493d33}
+.paymentDeadlineChoices .modal>button:disabled{opacity:.5;cursor:not-allowed}
+.paymentDeadlineChoices .modal>button:hover:not(:disabled){border-color:#84364e;background:#faf0f3}
+.paymentDeadlineChoices .modal{max-width:600px;max-height:85dvh;overflow-y:auto}

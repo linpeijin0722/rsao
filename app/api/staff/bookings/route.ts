@@ -1,3 +1,4 @@
+import {sendStaffMessage} from '@/lib/staff-message-job';
 import {paymentProofFingerprint,paymentReportHandled,isCreditReview,paymentReportEligibility} from "@/lib/payment-review";
 import { syncReturnedStatus } from "@/lib/sync-returned-status";
 import { listReturnedConsultationDocumentIds } from "@/lib/google-consultation-docs";
@@ -353,21 +354,36 @@ export async function POST(request: NextRequest) {
     const result=await sendPaidBookingNotification(String(bookingNo||""),site);
     return NextResponse.json({ok:true,...result});
   }
+  if(action==="missing_transfer_proof"){
+    const db=adminSupabase(),{data:b,error}=await db.from('bookings').select('id,payment_method,payment_status,transfer_status,transfer_account_last5,transfer_reported_at,customers(line_user_id)').eq('booking_no',bookingNo).single();
+    if(error||!b)return NextResponse.json({error:'找不到訂單'},{status:404});
+    if(body.confirm!==true||b.payment_method==='credit_card'||!['pending','failed'].includes(b.payment_status)||b.transfer_status!=='reported'||!/^\d{5}$/.test(b.transfer_account_last5||'')||!b.transfer_reported_at)return NextResponse.json({error:'僅限已回報轉帳末五碼且尚未核帳的訂單'},{status:409});
+    const customer=Array.isArray(b.customers)?b.customers[0]:b.customers;
+    const text=`您好，目前尚未查詢到您提供的轉帳末五碼（${b.transfer_account_last5}）所對應的款項，再麻煩您提供轉帳成功的交易截圖，以便小編協助核對款項， 有任何問題歡迎再提出，謝謝您 by助理`;
+    try{return NextResponse.json({ok:true,...await sendStaffMessage(b.id,`missing-proof:${b.id}:${b.transfer_reported_at}:${b.transfer_account_last5}`,customer?.line_user_id,[{type:'text',text}])});}catch(error){return NextResponse.json({error:error instanceof Error?error.message:'發送失敗'},{status:502});}
+  }
   if(action==="resend_payment"){
-    const db=adminSupabase(),expiresAt=new Date(Date.now()+12*60*60*1000).toISOString();
-    const {data:booking,error}=await db.from("bookings").select("id,booking_no,total_price,slot_start,payment_status,status,payment_method,payment_provider_trade_no,customers(line_user_id),consultation_methods(code),booking_details(item_title,booking_detail_sub_items(sub_item_title))").eq("booking_no",bookingNo).single();
+    const db=adminSupabase();
+    const {data:booking,error}=await db.from("bookings").select("id,booking_no,total_price,slot_start,payment_status,status,expires_at,payment_method,payment_provider_type,payment_provider_trade_no,transfer_reported_at,customers(line_user_id),consultation_methods(code),booking_details(item_title,booking_detail_sub_items(sub_item_title))").eq("booking_no",bookingNo).single();
     if(error||!booking)return NextResponse.json({error:error?.message||"找不到訂單"},{status:404});
     if(booking.payment_status==="paid")return NextResponse.json({error:"此訂單已付款，不可再次傳送付款訊息"},{status:409});
     if(["cancelled","canceled","refunded","expired"].includes(String(booking.status)))return NextResponse.json({error:"此訂單已取消或失效，請先確認時段後再建立新訂單"},{status:409});
-    if(booking.payment_method==='credit_card'&&booking.payment_provider_trade_no)return NextResponse.json({error:'已收到刷卡款項，請核帳，不可重新要求付款'},{status:409});
+    if(booking.transfer_reported_at||booking.payment_provider_type==='CREDIT_REPORTED'||(booking.payment_method==='credit_card'&&booking.payment_provider_trade_no))return NextResponse.json({error:'此訂單已有付款或回報紀錄，請先核帳，不可重新要求付款'},{status:409});
+    if(booking.payment_status!=='pending'||!['pending_payment','confirmed'].includes(booking.status)||!booking.expires_at||Date.parse(booking.expires_at)<=Date.now())return NextResponse.json({error:'訂單已超過付款期限或狀態已變更，請確認後重新建立，不能直接恢復原預約'},{status:409});
+    if(!['original','renew12'].includes(body.deadlineMode))return NextResponse.json({error:'請選擇原期限或重新計算12小時'},{status:400});
+    const expiresAt=body.deadlineMode==='renew12'?new Date(Date.now()+12*3600000).toISOString():booking.expires_at;
+    if(!expiresAt||Date.parse(expiresAt)<=Date.now())return NextResponse.json({error:'原付款期限已過，無法傳送已過期的付款連結'},{status:409});
     const customer=Array.isArray(booking.customers)?booking.customers[0]:booking.customers;
     if(!customer?.line_user_id)return NextResponse.json({error:"此用戶沒有 LINE UID"},{status:400});
     const method=Array.isArray(booking.consultation_methods)?booking.consultation_methods[0]:booking.consultation_methods;
     const items=(booking.booking_details||[]).map((detail:any)=>[detail.item_title,...(detail.booking_detail_sub_items||[]).map((sub:any)=>sub.sub_item_title)].filter(Boolean).join("｜"));
-    await db.from("bookings").update({expires_at:expiresAt,updated_at:new Date().toISOString()}).eq("id",booking.id);
+    if(body.deadlineMode==='renew12'){
+      const updated=await db.from('bookings').update({expires_at:expiresAt,updated_at:new Date().toISOString()}).eq('id',booking.id).eq('payment_status','pending').eq('status',booking.status).is('transfer_reported_at',null).eq('expires_at',booking.expires_at).select('id');
+      if(updated.error||!updated.data?.length)return NextResponse.json({error:'付款狀態已變更，請重新載入確認'},{status:409});
+    }
     const site=process.env.NEXT_PUBLIC_SITE_URL||request.nextUrl.origin;
     try{await pushLineFlex(customer.line_user_id,"提醒您｜訂單尚未付款",bookingStatusFlex({status:"pending",headerLabel:"提醒您｜訂單尚未付款",bookingNo:booking.booking_no,method:method?.code||"text",total:Number(booking.total_price),slotStart:booking.slot_start||undefined,items,expiresAt,site}));}
-    catch(notifyError){return NextResponse.json({error:`付款期限已更新，但 LINE 訊息發送失敗：${notifyError instanceof Error?notifyError.message:"未知錯誤"}`,expiresAt},{status:502})}
+    catch(notifyError){return NextResponse.json({error:`LINE 訊息發送失敗（請核對目前付款期限）：${notifyError instanceof Error?notifyError.message:"未知錯誤"}`,expiresAt},{status:502})}
     return NextResponse.json({ok:true,expiresAt});
   }
   if (action !== "mark_paid") return NextResponse.json({ error: "不支援的操作" }, { status: 400 });

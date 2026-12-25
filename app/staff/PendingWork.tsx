@@ -44,6 +44,13 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
     setResolving(booking.id);setResolveError('');
     try{const response=await fetch('/api/staff/bookings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'resolve_late_payment',bookingNo:booking.booking_no,proof:paymentProofFingerprint(booking)})}),result=await response.json();if(!response.ok)throw Error(result.error||'儲存失敗');setLocalHandled(current=>({...current,[booking.id]:paymentProofFingerprint(booking)}));await onRefresh()}catch(error){setResolveError(error instanceof Error?error.message:'儲存失敗，請重試')}finally{setResolving('')}
   }
+  async function missingProof(booking:any){
+    if(resolving)return;
+    const text=`您好，目前尚未查詢到您提供的轉帳末五碼（${booking.transfer_account_last5}）所對應的款項，再麻煩您提供轉帳成功的交易截圖，以便小編協助核對款項， 有任何問題歡迎再提出，謝謝您 by助理`;
+    if(!confirm(`確認傳送以下訊息？\n\n${text}`))return;
+    setResolving(booking.id);setResolveError('');
+    try{const r=await fetch('/api/staff/bookings',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'missing_transfer_proof',bookingNo:booking.booking_no,confirm:true})}),j=await r.json();if(!r.ok)throw Error(j.error);alert(j.sent?'已傳送通知':'此筆通知已傳送或正在處理，未重複傳送');}catch(e){setResolveError(e instanceof Error?e.message:'發送失敗')}finally{setResolving('')}
+  }
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 30000); return () => clearInterval(timer); }, []);
   const all = pendingBookings(bookings.filter(booking=>localHandled[booking.id]!==paymentProofFingerprint(booking)), now);
   const visibleKind=tabChosen||all.some(entry=>entry.kind===kind)?kind:categories.find(category=>all.some(entry=>entry.kind===category.kind))?.kind||kind;
@@ -72,7 +79,7 @@ export default function PendingWork({ bookings, submissionStatus, onManualResult
         {visibleKind === "video" && parseTaipeiDateTime(booking.slot_start).getTime() < now && <em>已過視訊時間，仍待補資料</em>}</div>
       <div className="pendingWorkSubmission">{submissionStatus(booking)}</div>
       <div className="pendingWorkOrder"><small>{booking.booking_no}</small></div>
-      <div className="pendingWorkActions">{visibleKind === "special" ? <><p className="pendingSpecialPreview">{booking.special_note?.content}</p>{documentActions(booking)}</> : visibleKind === "payment" ? <><button type="button" onClick={() => onPayment(booking)}>核帳／查看轉帳資料</button>{paymentReportEligibility(booking).late&&<button type="button" disabled={Boolean(resolving)} onClick={()=>void finishLatePayment(booking)}>{resolving===booking.id?"儲存中…":"已處理完畢"}</button>}</> : visibleKind === "video-unwritten" || visibleKind === "result" || visibleKind === "newborn" ? <>{documentActions(booking)}<button type="button" disabled={manualBusy} onClick={() => onManualResult(booking)}>標記結果已回傳</button></> : <span>—</span>}</div>
+      <div className="pendingWorkActions">{visibleKind === "special" ? <><p className="pendingSpecialPreview">{booking.special_note?.content}</p>{documentActions(booking)}</> : visibleKind === "payment" ? <><button type="button" onClick={() => onPayment(booking)}>核帳／查看轉帳資料</button>{booking.payment_method!=="credit_card"&&/^\d{5}$/.test(booking.transfer_account_last5||"")&&<button disabled={Boolean(resolving)} onClick={()=>void missingProof(booking)}>未收到末五碼</button>}{paymentReportEligibility(booking).late&&<button type="button" disabled={Boolean(resolving)} onClick={()=>void finishLatePayment(booking)}>{resolving===booking.id?"儲存中…":"已處理完畢"}</button>}</> : visibleKind === "video-unwritten" || visibleKind === "result" || visibleKind === "newborn" ? <>{documentActions(booking)}<button type="button" disabled={manualBusy} onClick={() => onManualResult(booking)}>標記結果已回傳</button></> : <span>—</span>}</div>
     </article>)}</div>
     {!entries.length && <p className="pendingWorkEmpty">{loading||priorityLoading ? "正在優先載入近14天待處理訂單…" : priorityFailed?"近14天待處理資料尚未完整，請重試載入":backgroundLoading?"近14天此分類暫無待處理訂單；歷史及回傳狀態仍在更新":"此類目前沒有待處理訂單"}</p>}
   </section>;

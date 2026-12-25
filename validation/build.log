@@ -1,0 +1,95 @@
+$ next build
+▲ Next.js 16.4.6 (Turbopack)
+✓ Running next.config.ts took 49ms
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1080ms
+  Running TypeScript ...
+  Finished TypeScript in 5.1s ...
+  Collecting page data using 11 workers ...
+  Generating static pages using 11 workers (0/60) ...
+  Generating static pages using 11 workers (15/60) 
+  Generating static pages using 11 workers (30/60) 
+  Generating static pages using 11 workers (45/60) 
+✓ Generating static pages using 11 workers (60/60) in 429ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ○ /admin
+├ ƒ /api/admin/day
+├ ƒ /api/admin/holidays
+├ ƒ /api/admin/login
+├ ƒ /api/admin/month
+├ ƒ /api/admin/schedule
+├ ƒ /api/admin/slots
+├ ƒ /api/admin/text-capacity
+├ ƒ /api/admin/time-off
+├ ƒ /api/admin/weekly
+├ ƒ /api/bank-transfer
+├ ƒ /api/booking-data
+├ ƒ /api/bookings
+├ ƒ /api/bookings/notify
+├ ƒ /api/catalog
+├ ƒ /api/cron/consultation-returns
+├ ƒ /api/cron/keep-alive
+├ ƒ /api/cron/payment-line-retries
+├ ƒ /api/cron/remind-data
+├ ƒ /api/cron/result-reminder-status
+├ ƒ /api/cron/result-reminders
+├ ƒ /api/cron/staff-data-reminders
+├ ƒ /api/cron/unpaid-reminders
+├ ƒ /api/cron/video-reminders
+├ ƒ /api/ecpay
+├ ƒ /api/ecpay/notify
+├ ƒ /api/ecpay/return
+├ ƒ /api/line/auth
+├ ƒ /api/line/session
+├ ƒ /api/line/webhook
+├ ƒ /api/my-bookings
+├ ƒ /api/my-profile
+├ ƒ /api/newebpay
+├ ƒ /api/newebpay/notify
+├ ƒ /api/newebpay/return
+├ ƒ /api/payment-mode
+├ ƒ /api/slots
+├ ƒ /api/staff/bank-accounts
+├ ƒ /api/staff/bookings
+├ ƒ /api/staff/calendar-sync
+├ ƒ /api/staff/consultation-notebook
+├ ƒ /api/staff/consultation-return
+├ ƒ /api/staff/consultation-return/draft
+├ ƒ /api/staff/consultation-return/links
+├ ƒ /api/staff/consultation-return/polish
+├ ƒ /api/staff/consultation-return/schedules
+├ ƒ /api/staff/customer
+├ ƒ /api/staff/external-consultation-docs
+├ ƒ /api/staff/line-contact
+├ ƒ /api/staff/line-contacts
+├ ƒ /api/staff/line-name-sync
+├ ƒ /api/staff/line-rename-queue
+├ ƒ /api/staff/line-watchlist
+├ ƒ /api/staff/monthly-revenue
+├ ƒ /api/staff/quick-reply
+├ ƒ /api/staff/remind
+├ ƒ /api/staff/special-note
+├ ƒ /api/staff/writing-draft
+├ ○ /booking
+├ ○ /booking-data
+├ ○ /my-bookings
+├ ○ /my-profile
+├ ○ /pay
+├ ○ /payment-complete
+├ ○ /service-temple
+├ ○ /staff
+├ ○ /staff/calendar-sync
+├ ○ /staff/consultation-return
+├ ○ /staff/external-quick-write
+├ ○ /staff/quick-reply
+└ ○ /teacher-book
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
