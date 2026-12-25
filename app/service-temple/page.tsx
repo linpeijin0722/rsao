@@ -42,10 +42,13 @@ function TempleDrawing(){return <svg className={styles.templeDrawing} viewBox="0
  </svg>}
 
 const services=[
- {icon:'calendar' as const,title:'現場問事',detail:'問事開放時間、現場預約方式',note:'想知道哪天開放、怎麼預約，請先向廟方確認。'},
- {icon:'temple' as const,title:'法會與祭改',detail:'普渡、超度嬰靈等法會',note:'活動日期、報名方式與相關準備，請洽廟方小編。'},
- {icon:'lamp' as const,title:'安燈服務',detail:'安燈辦理方式與相關資訊',note:'需要安燈或了解辦理方式，請直接詢問廟方。'},
- {icon:'path' as const,title:'進香安排',detail:'進香活動、跟老師進香',note:'行程、報名與同行安排，請依廟方公告及回覆為準。'},
+ {icon:'lamp' as const,title:'線上點燈服務'},
+ {icon:'calendar' as const,title:'現場問事解惑'},
+ {icon:'temple' as const,title:'祈福法會'},
+ {icon:'temple' as const,title:'阿嫂老師親自祭改'},
+ {icon:'temple' as const,title:'中元普渡'},
+ {icon:'lotus' as const,title:'嬰靈與祭祖法會'},
+ {icon:'path' as const,title:'南巡進香'},
 ];
 
 function LineLogo(){return <svg viewBox="0 0 40 40" className={styles.lineLogo} aria-hidden="true"><path fill="white" d="M34.4 18.3c0-7.2-6.5-13-14.4-13S5.6 11.1 5.6 18.3c0 6.5 5.2 11.9 12.3 12.8.5.1 1.2.3 1.4.7.2.3.1.9.1 1.3l-.2 1.2c-.1.4-.3 1.5 1.3.8 1.5-.6 8.3-4.9 11.3-8.5 1.9-2.4 2.6-5.2 2.6-8.3Z"/><text x="20" y="21.9" textAnchor="middle" fill="#008738" fontFamily="Arial, sans-serif" fontWeight="700" fontSize="9.4" letterSpacing="-.35">LINE</text></svg>}
@@ -75,9 +78,9 @@ export default function ServiceTemple(){return <main className={styles.page}>
   <section className={styles.servicesSection} aria-labelledby="services-title">
    <div className={styles.sectionHeading}><span className={styles.sectionIcon}><Icon kind="temple"/></span><div><p className={styles.sectionEyebrow}>廟方服務</p><h2 id="services-title">子龍廟服務，歡迎洽詢廟方小編</h2></div></div>
    <p className={styles.sectionDescription}>開放時間、報名與現場安排，請直接向子龍廟客服詢問。</p>
-   <div className={styles.services}>{services.map(service=><article key={service.title} className={styles.service}><span className={styles.serviceIcon}><Icon kind={service.icon}/></span><div><h3>{service.title}</h3><p className={styles.serviceDetail}>{service.detail}</p><p className={styles.serviceNote}>{service.note}</p></div></article>)}</div>
+   <div className={styles.services}>{services.map(service=><article key={service.title} className={styles.service}><span className={styles.serviceIcon}><Icon kind={service.icon}/></span><h3>{service.title}</h3></article>)}</div>
    <div className={styles.contactArea}>
-    <a href={templeLine} className={styles.lineAction} target="_blank" rel="noopener noreferrer"><LineLogo/><span>點此前往子龍廟客服</span><Icon kind="external"/></a>
+    <a href={templeLine} className={styles.lineAction} target="_blank" rel="noopener noreferrer"><LineLogo/><span>點此前往子龍廟客服<span className={styles.keepTogether}>報名</span></span><Icon kind="external"/></a>
     <p className={styles.contactNote}>開啟 LINE，加入台北子龍廟客服</p>
    </div>
    <p className={styles.latestNote}>各項服務的時間與辦理方式，以廟方最新公告為準。</p>
