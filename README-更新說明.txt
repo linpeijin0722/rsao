@@ -1,22 +1,14 @@
-# 宮廟頁：項目僅保留標題
+# 客服按鈕：加大呼吸幅度與柔金光圈
 
-覆蓋兩個檔案後重新部署即可，不需SQL：
-- app/service-temple/page.tsx
-- app/service-temple/temple.module.css
+覆蓋 app/service-temple/page.tsx 與 app/service-temple/temple.module.css 後重新部署即可，不需SQL。
+本次實際調整為宮廟頁的按鈕樣式，page.tsx 一併附上以維持版本一致。
 
-七項標題與順序：
-1. 線上點燈服務
-2. 現場問事解惑
-3. 祈福法會
-4. 阿嫂老師親自祭改
-5. 中元普渡
-6. 嬰靈與祭祖法會
-7. 南巡進香
+上下兩個客服按鈕同步更新：
+- 放大幅度由102.5%增加至107%，維持約2.4秒緩慢放大縮小。
+- 外框改為淡金色，增加柔和金色光圈與漸變陰影。
+- 保留深綠底、白字、LINE圖示、按鈕文字及客服連結。
+- 停留／聚焦仍會暫停動畫，減少動態設定仍顯示靜態柔金外框。
 
-各項目只保留圖示與標題，刪除下方的說明內容，標題移除「報名」二字。
-客服按鈕維持「點此前往子龍廟客服報名」及原LINE連結、深綠底白字。
-保留大字、行距、老師與廟方獨立聲明，僅調整宮廟頁。
-
-可用瀏覽器直接開啟 preview/service-temple-titles-only-preview.html 預覽。
-正式建置通過，已核對七個名稱與順序、項目說明移除，以及客服按鈕文字與連結。
-部署後網址維持 https://rsao-virid.vercel.app/service-temple
+preview/service-temple-gold-pulse-preview.html 可用瀏覽器直接檢視動畫。
+正式建置通過，已核對兩個客服連結、放大比例、金框與減少動態樣式。
+部署後網址仍是 https://rsao-virid.vercel.app/service-temple
