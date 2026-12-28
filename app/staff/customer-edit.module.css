@@ -1,5 +1,6 @@
-.editTrigger.editTrigger{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;margin:10px 0;padding:11px 18px;border:1px solid #d5bdc3;border-radius:10px;background:#faf4f5;color:#7c344b;font:inherit;font-size:15px;font-weight:500;cursor:pointer;line-height:1.6}
-.editTrigger.editTrigger:hover{background:#f5e9ed}
+.editTrigger.editTrigger{display:flex;align-items:center;justify-content:center;gap:9px;width:100%;min-height:48px;margin:10px 0;padding:11px 18px;border:1px solid #81374b!important;border-radius:10px;background:#81374b!important;color:#fff!important;font:inherit;font-size:15px;font-weight:500;cursor:pointer;line-height:1.6}
+.editTrigger.editTrigger:hover{background:#6b293e!important;color:#fff!important}
+.editTrigger.editTrigger svg,.editTrigger.editTrigger span{color:#fff!important}
 .overlay{position:fixed;inset:0;z-index:10060;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(29,23,22,.48);overscroll-behavior:contain;font-family:'Noto Sans TC','Microsoft JhengHei',sans-serif;color:#40342e;text-align:left;line-height:1.7}
 .dialog{display:flex;flex-direction:column;width:min(100%,680px);max-height:calc(100dvh - 48px);min-height:0;background:#fffdfb;border:1px solid #e3d4c9;border-radius:20px;box-shadow:0 22px 70px #20120b35;overflow:hidden;isolation:isolate}
 .compact{width:min(100%,540px)}

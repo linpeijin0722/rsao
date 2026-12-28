@@ -1,0 +1,22 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript');
+function load(file,mocks,DateClass=Date){const c={exports:{},require:n=>{if(n in mocks)return mocks[n];throw Error(n)},Date:DateClass,process:{env:{CRON_SECRET:'dummy'}},fetch:()=>{throw Error('network forbidden')}};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText,c);return c.exports}
+for(const quiet of [true,false])test(`cron auth, ${quiet?'night pause':'eligible send and result logging'}`,async()=>{
+ const logs=[];let claims=0,sends=0;const db={rpc:async()=>{claims++;return {data:[{booking_no:'B'}]}},from:table=>table==='unpaid_reminder_scheduler_state'?{update:v=>({eq:async()=>{logs.push(v);return {}}})}:{select:()=>({eq:()=>({single:async()=>({data:{id:'id',booking_no:'B',customers:{line_user_id:'U'},booking_details:[]}})})})}};
+ const route=load('app/api/cron/unpaid-reminders/route.ts',{'next/server':{NextResponse:{json:(body,opts)=>({body,status:opts?.status||200})}},'@/lib/supabase':{adminSupabase:()=>db},'@/lib/unpaid-reminder':{reminderQuiet:()=>quiet,canRemindUnpaid:()=>true},'@/lib/staff-message-job':{sendStaffMessage:async()=>{sends++;return {sent:true}}},'@/lib/line-message':{bookingStatusFlex:x=>x}});
+ assert.equal((await route.GET({headers:{get:()=>null}})).status,401);assert.equal(claims,0);
+ const result=await route.GET({headers:{get:()=> 'Bearer dummy'},nextUrl:{origin:'https://example.test'}});assert.equal(result.status,200);assert.equal(claims,quiet?0:1);assert.equal(sends,quiet?0:1);assert.equal(logs[0].last_result,quiet?'quiet':'ok');assert.equal(logs[0].sent_count,quiet?0:1);
+});
+test('resend dialog escapes parent stacking context and keeps white action text',()=>{
+ const page=fs.readFileSync('app/staff/page.tsx','utf8'),dialog=fs.readFileSync('app/staff/PaymentResendDialog.tsx','utf8'),css=fs.readFileSync('app/staff/payment-resend.module.css','utf8'),customer=fs.readFileSync('app/staff/customer-edit.module.css','utf8');
+ assert.match(dialog,/createPortal/);assert.match(dialog,/document.body/);assert.match(css,/z-index:11080!important/);assert.match(css,/color:#fff!important/);assert.match(customer,/background:#81374b!important;color:#fff!important/);assert.ok(!page.includes('再次傳送付款訊息（期限重新計算12小時）'));assert.match(page,/<PaymentResendDialog/);
+});
+test('068 scheduler installation is idempotent, authenticated and reports health without leaking secrets',async()=>{
+ const {PGlite}=require(process.env.PGLITE_MODULE),db=new PGlite();try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;create schema vault;create table vault.decrypted_secrets(name text,decrypted_secret text);create schema net;create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds integer) returns bigint language sql as $$select 42::bigint$$;create schema cron;create table cron.job(jobname text primary key,schedule text,active boolean,command text);create function cron.schedule(text,text,text) returns bigint language plpgsql as $$begin insert into cron.job values($1,$2,true,$3) on conflict(jobname) do update set schedule=excluded.schedule,command=excluded.command,active=true;return 1;end$$;create function public.unpaid_reminder_candidates() returns void language sql as $$select$$;`);
+ const sql=fs.readFileSync('supabase/068_unpaid_reminder_cron_setup.sql','utf8').replace(/^create extension.*$/gm,'');
+ await assert.rejects(()=>db.exec(sql),/rsao_cron_secret/);await db.exec('rollback');assert.equal((await db.query('select * from cron.job')).rows.length,0);
+ await db.exec("insert into vault.decrypted_secrets values('rsao_cron_secret','dummy')");await db.exec(sql);await db.exec(sql);assert.equal((await db.query('select * from cron.job')).rows.length,1);
+ await db.exec('select queue_unpaid_reminder_check()');const good=(await db.query("select unpaid_reminder_health('dummy') h")).rows[0].h;assert.equal(good.scheduled,true);assert.equal(good.secretMatches,true);assert.ok(good.lastQueuedAt);assert.ok(!JSON.stringify(good).includes('dummy'));assert.equal((await db.query("select unpaid_reminder_health('wrong') h")).rows[0].h.secretMatches,false);
+ assert.equal((await db.query("select has_function_privilege('anon','public.unpaid_reminder_health(text)','execute') ok")).rows[0].ok,false);
+ }finally{await db.close()}
+});
