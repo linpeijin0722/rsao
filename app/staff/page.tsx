@@ -1,7 +1,7 @@
 "use client";
+import UnpaidReminderStatus from "./UnpaidReminderStatus";
 import CustomerEdit from "./CustomerEdit";
 import PaymentResendDialog from "./PaymentResendDialog";
-import UnpaidReminderStatus from "./UnpaidReminderStatus";
 import "./staff-settings-update.css";
 import {loadStaffBookingsProgressively,mergeStaffBookingPages} from "@/lib/staff-booking-pages";
 import {paymentReportEligibility,reportedPaymentAt,paymentReviewSummary,paymentProofLabel,isCreditReview} from "@/lib/payment-review";
@@ -780,7 +780,6 @@ export default function Staff() {
       {bankAction&&<div className="modalBackdrop priorityModal bankPasswordBackdrop"><div className="modal bankPasswordModal" role="dialog" aria-modal="true" aria-labelledby="bankPasswordTitle"><h2 id="bankPasswordTitle">確認{bankAction.action==='delete'?'刪除':bankAction.action==='select'?'切換':'儲存'}收款帳號</h2><p>{bankAction.label}</p><p>請輸入收款帳號管理密碼（未另設時使用後台登入密碼）。</p><form onSubmit={event=>{event.preventDefault();void confirmBankAction();}}><label>管理密碼<input type="password" autoComplete="current-password" autoFocus value={bankPassword} disabled={bankActionBusy} onChange={e=>setBankPassword(e.target.value)}/></label>{bankActionError&&<p role="alert">{bankActionError}</p>}<button type="submit" disabled={!bankPassword||bankActionBusy}>{bankActionBusy?'驗證更新中…':'確認更新'}</button><button type="button" disabled={bankActionBusy} onClick={()=>{setBankPassword("");setBankAction(null);}}>取消</button></form></div></div>}
       {profileCopyToast&&<div className="profileCopyToast" role="status">✓ {profileCopyToast}</div>}
       {bookingsLoading ? <p className="staffLoadingStatus" role="status">正在載入預約資料…</p> : error && <div className="error" role="alert">{error}<button type="button" onClick={()=>void load()}>重新載入</button></div>}
-      <UnpaidReminderStatus />
       <MonthlyRevenue />
       {(historyLoading||historySyncLoading||historyError)&&<p role="status" className="staffHistoryLoading">{historyError?`背景資料尚未完整：${historyError}`:`下方先顯示近7天及即將到來的預約；${priorityLoading?"近14天待處理訂單優先載入中":historySyncLoading?"近14天待處理及歷史訂單已載入，回傳狀態背景同步中":"近14天待處理資料已優先載入，歷史待處理資料仍在載入，數量尚未完整"}（本次已讀取 ${historyCount} 筆）`}{historyError&&<button onClick={()=>void load()}>重試背景載入</button>}</p>}
       <PendingWork priorityFailed={priorityFailed} priorityLoading={priorityLoading} backgroundLoading={historyLoading||historySyncLoading||Boolean(historyError)} onPayment={setPaymentActions} bookings={pendingPriorityRows} submissionStatus={submissionStatus} onManualResult={markManualResult} manualBusy={manualResultBusy} onViewUser={x=>setUserView({...x.customers,_booking:x})} documentActions={x=>documentActions(x,false,false)} onRefresh={load} warning={bookingsLoading?"":resultSyncWarning} loading={bookingsLoading}/>
@@ -1053,6 +1052,7 @@ export default function Staff() {
         </nav>
         <div className="staffRevenueCard textRevenueCard"><div><span>文字預約已付款總計</span><small>{textDateFrom||textDateTo?`付款日期：${textDateFrom||"最早"} ～ ${textDateTo||"今天"}`:"全部付款日期"}・共 {textRevenueCount} 筆</small></div><strong>NT$ {textRevenue.toLocaleString("zh-TW")}</strong></div>
       </section>
+      <UnpaidReminderStatus />
       {quickReplyTarget&&<QuickConsultationReply bookingNo={quickReplyTarget.bookingNo} documentId={quickReplyTarget.documentId} onClose={()=>setQuickReplyTarget(null)}/>} 
       {manualOpen && (
         <div className="modalBackdrop" onClick={()=>setManualOpen(false)}>
