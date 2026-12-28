@@ -133,3 +133,12 @@
 @media(prefers-reduced-motion:reduce) {.lineAction {animation:none;transform:none;transition:none;box-shadow:0 5px 16px #00873824,0 0 0 2px #c9ab6138,0 0 12px #d8bb7528}}
 
 .keepTogether {white-space:nowrap}
+
+.mobileContactDock{display:none}
+@media(max-width:760px){
+ .page{padding-bottom:calc(112px + env(safe-area-inset-bottom,0px))}
+ .primaryContactArea,.contactArea{display:none}
+ .mobileContactDock{display:block;position:fixed;left:0;right:0;bottom:0;z-index:60;padding:17px 26px calc(17px + env(safe-area-inset-bottom,0px));background:#f8f5eff5;border-top:1px solid #e5dace;box-shadow:0 -5px 22px #4933240c;backdrop-filter:blur(10px)}
+ .mobileContactDock .lineAction{max-width:430px;color:#fff;font-size:18px;min-height:64px}
+}
+@media(max-width:359px){.mobileContactDock{padding-left:23px;padding-right:23px}.mobileContactDock .lineAction{font-size:16px;gap:6px}}

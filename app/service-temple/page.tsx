@@ -1,12 +1,12 @@
 import Link from 'next/link';
 import type {ReactNode} from 'react';
 import styles from './temple.module.css';
+import {TempleContactProvider,TempleContactButton} from './TempleContact';
 
 export const metadata={
  title:'老師服務宮廟・台北子龍廟｜林阿嫂',
  description:'林阿嫂在台北子龍廟擔任志工。整理老師線上諮詢與廟方現場問事、法會、安燈及進香的詢問窗口，幫您找到合適的服務。',
 };
-const templeLine='https://line.me/R/ti/p/@pts7406r';
 
 function Icon({kind,className}:{kind:'lotus'|'arrow'|'external'|'calendar'|'lamp'|'temple'|'path'|'chat';className?:string}){
  let shape:ReactNode;
@@ -51,14 +51,10 @@ const services=[
  {icon:'path' as const,title:'南巡進香'},
 ];
 
-function LineLogo(){return <svg viewBox="0 0 40 40" className={styles.lineLogo} aria-hidden="true"><path fill="white" d="M34.4 18.3c0-7.2-6.5-13-14.4-13S5.6 11.1 5.6 18.3c0 6.5 5.2 11.9 12.3 12.8.5.1 1.2.3 1.4.7.2.3.1.9.1 1.3l-.2 1.2c-.1.4-.3 1.5 1.3.8 1.5-.6 8.3-4.9 11.3-8.5 1.9-2.4 2.6-5.2 2.6-8.3Z"/><text x="20" y="21.9" textAnchor="middle" fill="#008738" fontFamily="Arial, sans-serif" fontWeight="700" fontSize="9.4" letterSpacing="-.35">LINE</text></svg>}
-
-function TempleContactButton(){return <a href={templeLine} className={styles.lineAction} target="_blank" rel="noopener noreferrer"><LineLogo/><span>前往子龍廟客服<span className={styles.keepTogether}>報名</span></span><Icon kind="external"/></a>}
-
-export default function ServiceTemple(){return <main className={styles.page}>
+export default function ServiceTemple(){return <TempleContactProvider><main className={styles.page}>
  <div className={styles.topBar}>
   <Link href="/" className={styles.brand} aria-label="林阿嫂線上諮詢首頁"><span className={styles.brandSeal}><Icon kind="lotus"/></span><span>林阿嫂<small>線上諮詢・服務資訊</small></span></Link>
-  <Link href="/" className={styles.backLink}>返回預約 <Icon kind="arrow"/></Link>
+  <a href={process.env.NEXT_PUBLIC_LINE_OFFICIAL_ACCOUNT_URL||"https://line.me/R/ti/p/@405unxzn"} className={styles.backLink}>返回客服 <Icon kind="arrow"/></a>
  </div>
 
  <div className={styles.container}>
@@ -72,7 +68,6 @@ export default function ServiceTemple(){return <main className={styles.page}>
   </section>
 
   <aside className={styles.independence} aria-labelledby="independence-title">
-   <p className={styles.noticeLabel}>關於老師與廟方的關係</p>
    <h2 id="independence-title">老師的諮詢服務與廟方<br className={styles.mobileBreak}/><strong>完全分開、獨立運作</strong></h2>
    <p className={styles.noticeDetail}>老師只是志工身分，兩者沒有合併或共用任何諮詢資源。</p>
   </aside>
@@ -93,4 +88,5 @@ export default function ServiceTemple(){return <main className={styles.page}>
 
   <div className={styles.bottomBar}>林阿嫂<span>／</span>老師服務宮廟</div>
  </div>
-</main>}
+<div className={styles.mobileContactDock}><TempleContactButton/></div>
+</main></TempleContactProvider>}
