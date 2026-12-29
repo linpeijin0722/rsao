@@ -8,6 +8,7 @@ import {paymentReportEligibility,reportedPaymentAt,paymentReviewSummary,paymentP
 import {mergeReturnedBookings} from "@/lib/staff-pending";
 import {revenueBookingEligible} from "@/lib/monthly-revenue";
 import MonthlyRevenue from "./MonthlyRevenue";
+import InvoiceExport from "./InvoiceExport";
 import TextCapacityBadge from "./TextCapacityBadge";
 import SpecialNoteDialog,{SpecialNoteButton} from "./SpecialNote";
 import SubmissionStatus from "./SubmissionStatus";
@@ -781,6 +782,7 @@ export default function Staff() {
       {profileCopyToast&&<div className="profileCopyToast" role="status">✓ {profileCopyToast}</div>}
       {bookingsLoading ? <p className="staffLoadingStatus" role="status">正在載入預約資料…</p> : error && <div className="error" role="alert">{error}<button type="button" onClick={()=>void load()}>重新載入</button></div>}
       <MonthlyRevenue />
+      <InvoiceExport />
       {(historyLoading||historySyncLoading||historyError)&&<p role="status" className="staffHistoryLoading">{historyError?`背景資料尚未完整：${historyError}`:`下方先顯示近7天及即將到來的預約；${priorityLoading?"近14天待處理訂單優先載入中":historySyncLoading?"近14天待處理及歷史訂單已載入，回傳狀態背景同步中":"近14天待處理資料已優先載入，歷史待處理資料仍在載入，數量尚未完整"}（本次已讀取 ${historyCount} 筆）`}{historyError&&<button onClick={()=>void load()}>重試背景載入</button>}</p>}
       <PendingWork priorityFailed={priorityFailed} priorityLoading={priorityLoading} backgroundLoading={historyLoading||historySyncLoading||Boolean(historyError)} onPayment={setPaymentActions} bookings={pendingPriorityRows} submissionStatus={submissionStatus} onManualResult={markManualResult} manualBusy={manualResultBusy} onViewUser={x=>setUserView({...x.customers,_booking:x})} documentActions={x=>documentActions(x,false,false)} onRefresh={load} warning={bookingsLoading?"":resultSyncWarning} loading={bookingsLoading}/>
       <section className="staffBookingSection videoBookingSection">
