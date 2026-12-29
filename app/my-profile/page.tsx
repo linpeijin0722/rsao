@@ -1,4 +1,6 @@
 "use client";
+import { profileEmail } from "@/lib/profile-email";
+import styles from "./profile-fields.module.css";
 import { taipeiDateKey } from "@/lib/taipei-time";
 import { useEffect, useState } from "react";
 import liff from "@line/liff";
@@ -23,6 +25,7 @@ const empty = {
   gender: "",
   full_address: "",
   phone: "",
+  email: "",
   birth_date: "",
   lunar_birth_text: "",
   zodiac: "",
@@ -90,10 +93,11 @@ export default function MyProfile() {
     setForm((v: any) => ({ ...v, birth_date: value, ...lunarProfile(value) }));
   }
   function requestSave() {
-    if (!form.full_name || !form.gender || !form.full_address || !form.birth_date || !form.birth_shichen) {
-      setMessage("請完整填寫所有欄位");
+    if (!form.full_name?.trim() || !form.phone?.trim() || !form.gender || !form.full_address || !form.birth_date || !form.birth_shichen) {
+      setMessage("請填寫所有必填資料");
       return;
     }
+    try{profileEmail(form.email)}catch{setMessage("請確認信箱格式");return}
     setMessage("");
     setConfirming(true);
   }
@@ -140,19 +144,21 @@ export default function MyProfile() {
           <h1>{form.line_display_name || "個人資料"}</h1>
         </div>
       </header>
-      <div className="profileAccuracy"><span>資料僅供命理諮詢使用</span><strong>請務必填寫正確資料</strong></div>
+      <div className="profileAccuracy"><span>資料用於預約、諮詢與開票聯繫</span><strong>請務必填寫正確資料</strong></div>
       <section className="profileForm">
         <label>
-            <span>姓名</span>
+            <span>姓名<span className={styles.required} aria-hidden="true">＊</span></span>
           <input
+            required aria-required="true"
             value={form.full_name || ""}
             onChange={(e) => setForm({ ...form, full_name: e.target.value })}
               placeholder="請填寫真實姓名"
           />
         </label>
         <label>
-          <span>性別</span>
+          <span>性別<span className={styles.required} aria-hidden="true">＊</span></span>
           <select
+            required aria-required="true"
             value={form.gender || ""}
             onChange={(e) => setForm({ ...form, gender: e.target.value })}
           >
@@ -162,11 +168,12 @@ export default function MyProfile() {
             <option>其他</option>
           </select>
         </label>
-        <label><span>連絡電話</span><input type="tel" autoComplete="tel" maxLength={50} value={form.phone || ""} onChange={e=>setForm({...form,phone:e.target.value})} placeholder="可填手機或含國碼的電話" /></label>
+        <label><span>連絡電話<span className={styles.required} aria-hidden="true">＊</span></span><input required aria-required="true" type="tel" autoComplete="tel" maxLength={50} value={form.phone || ""} onChange={e=>setForm({...form,phone:e.target.value})} placeholder="可填手機或含國碼的電話" /></label>
+        <label><span>信箱</span><input type="email" autoComplete="email" inputMode="email" maxLength={254} value={form.email||""} onChange={e=>setForm({...form,email:e.target.value})} placeholder="name@example.com" /></label>
         <label className="profileAddress">
-            <span>地址</span>
+            <span>地址<span className={styles.required} aria-hidden="true">＊</span></span>
             <textarea
-              rows={2}
+              required aria-required="true" rows={2}
               name="street-address"
               autoComplete="street-address"
             value={form.full_address || ""}
@@ -175,9 +182,9 @@ export default function MyProfile() {
           />
         </label>
         <label>
-          <span>國曆生日</span>
+          <span>國曆生日<span className={styles.required} aria-hidden="true">＊</span></span>
           <input
-            type="date"
+            required aria-required="true" type="date"
             value={form.birth_date || ""}
             onChange={(e) => birth(e.target.value)}
             max={taipeiDateKey()}
@@ -192,9 +199,9 @@ export default function MyProfile() {
           <b>{form.zodiac || "自動換算"}</b>
         </div>
         <label>
-          <span>出生時辰</span>
+          <span>出生時辰<span className={styles.required} aria-hidden="true">＊</span></span>
           <select
-            value={form.birth_shichen || ""}
+            required aria-required="true" value={form.birth_shichen || ""}
             onChange={(e) =>
               setForm({ ...form, birth_shichen: e.target.value })
             }
@@ -218,7 +225,7 @@ export default function MyProfile() {
           {saving ? "儲存中…" : setup ? "儲存並開始預約" : "儲存資料"}
         </button>
       </section>
-      {confirming && <div className="modalBackdrop profileConfirmBackdrop" onClick={() => setConfirming(false)}><div className="modal profileConfirmModal" onClick={(event) => event.stopPropagation()}><h2>請確認個人資料</h2><p>您的資料僅用於命理諮詢，為確保命盤解析的準確度與諮詢品質，請務必幫我們仔細核對、確實填寫喔！</p><button disabled={saving} onClick={save}>{saving ? "儲存中…" : "確認並儲存"}</button><button className="cancel" onClick={() => setConfirming(false)}>返回檢查</button></div></div>}
+      {confirming && <div className="modalBackdrop profileConfirmBackdrop" onClick={() => setConfirming(false)}><div className="modal profileConfirmModal" onClick={(event) => event.stopPropagation()}><h2>請確認個人資料</h2><p>您的資料用於預約、諮詢與開票聯繫，為確保命盤解析的準確度與諮詢品質，請務必幫我們仔細核對、確實填寫喔！</p><button disabled={saving} onClick={save}>{saving ? "儲存中…" : "確認並儲存"}</button><button className="cancel" onClick={() => setConfirming(false)}>返回檢查</button></div></div>}
     </main>
   );
 }

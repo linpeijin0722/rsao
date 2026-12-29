@@ -910,7 +910,7 @@ export default function Staff() {
             <div className="staffCustomerProfile">
               <div><span>姓名</span><b>{userView.full_name || "尚未填寫"}</b></div>
               <div><span>性別</span><b>{userView.gender || "尚未填寫"}</b></div>
-              <div><span>連絡電話</span><b>{userView.phone || "尚未填寫"}</b></div><div><span>地址</span><b>{userView.full_address || "尚未填寫"}</b></div>
+              <div><span>連絡電話</span><b>{userView.phone || "尚未填寫"}</b></div><div><span>信箱</span><b>{userView.email || "尚未填寫"}</b></div><div><span>地址</span><b>{userView.full_address || "尚未填寫"}</b></div>
               <div><span>國曆生日</span><b>{userView.birth_date || "尚未填寫"}</b></div>
               <div><span>農曆生日</span><b>{userView.lunar_birth_text || "尚未填寫"}</b></div>
               <div><span>生肖</span><b>{userView.zodiac || "尚未填寫"}</b></div>

@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { verifyLineSession } from "@/lib/line-session";
 import { adminSupabase } from "@/lib/supabase";
+import { profileEmail } from "@/lib/profile-email";
 import { lunarProfile } from "@/lib/lunar-profile";
 
 const fields =
-  "line_display_name,line_picture_url,full_name,phone,gender,full_address,birth_date,lunar_birth_text,zodiac,birth_shichen,profile_completed_at";
+  "line_display_name,line_picture_url,full_name,phone,email,gender,full_address,birth_date,lunar_birth_text,zodiac,birth_shichen,profile_completed_at";
 async function customer() {
   const uid = verifyLineSession((await cookies()).get("line_session")?.value);
   if (!uid) return null;
@@ -79,12 +80,16 @@ export async function POST(request: NextRequest) {
     !birth_shichen
   )
     return NextResponse.json({ error: "請完整填寫所有欄位" }, { status: 400 });
+  const phone=String(body.phone ?? x.data.phone ?? '').trim();
+  if(!phone||phone.length>50)return NextResponse.json({error:'請填寫連絡電話'},{status:400});
+  let email:string|null;try{email=profileEmail(body.email===undefined?x.data.email:body.email)}catch{return NextResponse.json({error:'請確認信箱格式'},{status:400})}
   const calculated = lunarProfile(birth_date),
     { data, error } = await x.db
       .from("customers")
       .update({
         full_name,
-        phone: String(body.phone ?? x.data.phone ?? "").trim().slice(0,50),
+        phone,
+        email,
         gender,
         full_address,
         birth_date,
