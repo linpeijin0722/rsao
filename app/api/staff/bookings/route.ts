@@ -13,7 +13,7 @@ import { syncBookingCalendar } from "@/lib/google-calendar";
 import { sendPaidBookingNotification } from "@/lib/payment-notification";
 let returnedIdsPromise:Promise<Set<string>>|null=null,returnedIdsAt=0;
 function cachedReturnedIds(){if(!returnedIdsPromise||Date.now()-returnedIdsAt>60000){returnedIdsAt=Date.now();returnedIdsPromise=listReturnedConsultationDocumentIds().catch(error=>{returnedIdsPromise=null;throw error})}return returnedIdsPromise;}
-export async function GET(request?:NextRequest){
+export async function GET(request:NextRequest){
  if(!isAdminSession((await cookies()).get('admin_session')?.value))return NextResponse.json({error:'未登入'},{status:401});
  const params=request?.nextUrl?.searchParams||new URLSearchParams(),phase=params.get('phase')||'legacy',db=adminSupabase(),limit=100;
  if(!['legacy','recent','pending','pending-special','history','auxiliary','one','sync'].includes(phase))return NextResponse.json({error:'不支援的載入方式'},{status:400});

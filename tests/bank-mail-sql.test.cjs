@@ -1,0 +1,32 @@
+const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');const {PGlite}=require(process.env.PGLITE_MODULE);
+test('Yahoo對帳真實SQL：預設只比對、唯一核帳、重播、防重複及例外保護',async()=>{
+ const db=new PGlite();try{
+ await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table bookings(id uuid primary key default gen_random_uuid(),booking_no text,created_at timestamptz default now()-interval '1 hour',expires_at timestamptz default now()+interval '1 day',payment_status text default 'pending',payment_method text default 'transfer',status text default 'pending_payment',transfer_status text default 'reported',transfer_account_last5 text default '08499',transfer_amount numeric default 1200,total_price numeric default 1200,bank_account_snapshot jsonb default '{"bank_code":"700","account_number":"24411234594631"}',transfer_time timestamptz default now(),transfer_reported_at timestamptz default now(),paid_at timestamptz,updated_at timestamptz,collection_source text,payment_provider text,payment_provider_type text,payment_notification_status text,payment_notification_error text,payment_notification_next_retry_at timestamptz,payment_notified_at timestamptz);`);
+ await db.exec(fs.readFileSync('supabase/073_yahoo_bank_reconciliation.sql','utf8'));
+ const access=(await db.query("select has_table_privilege('anon','bank_mail_receipts','select') a,has_function_privilege('authenticated','bank_mail_reconcile(uuid)','execute') f")).rows[0];assert.equal(access.a,false);assert.equal(access.f,false);
+ const now=(await db.query('select now() n')).rows[0].n;
+ const receipt=(i,extra={})=>({source_key:'s'+i,source_digest:'d'+i,sender:'bsnsnotify@mail.post.gov.tw',subject:'test',notice_no:String(i),message_id:'<'+i+'@test.post.gov.tw>',verified:true,parse_ok:true,receiver_account:'24411234594631',receiver_masked:'2441*****94631',sender_last5:'08499',sender_masked:'002888*****08499',amount:1200,bank_received_at:now,event_key:'e'+i,...extra});
+ async function record(i,extra){return (await db.query('select bank_mail_record($1) id',[receipt(i,extra)])).rows[0].id}
+ async function reconcile(id){return (await db.query('select bank_mail_reconcile($1) r',[id])).rows[0].r}
+ async function state(id){return (await db.query('select state from bank_mail_receipts where id=$1',[id])).rows[0].state}
+ await db.exec("insert into bookings(booking_no) values('ONE')");const id=await record(1);
+ assert.equal((await reconcile(id)).confirmed,false);assert.equal(await state(id),'matched');assert.equal((await db.query('select payment_status from bookings')).rows[0].payment_status,'pending');
+ await db.exec("update bank_mail_settings set enabled=true,mode='auto'");assert.equal((await reconcile(id)).confirmed,true);assert.equal(await state(id),'confirmed');assert.equal((await reconcile(id)).confirmed,false);assert.equal(await record(1),id);
+ const dup=await record(2,{notice_no:'1',event_key:'e1'});assert.equal(await state(dup),'duplicate');assert.equal((await reconcile(dup)).confirmed,false);
+ await db.exec("delete from bookings where false;insert into bookings(booking_no) values('TWO'),('THREE')");const ambiguous=await record(3);assert.equal((await reconcile(ambiguous)).confirmed,false);assert.equal(await state(ambiguous),'ambiguous');
+ await db.exec("update bookings set status='cancelled' where booking_no in ('TWO','THREE')");const late=await record(4);await reconcile(late);assert.equal(await state(late),'late');
+ await db.exec("update bookings set status='pending_payment',payment_method='credit_card' where booking_no='TWO'");const card=await record(5);await reconcile(card);assert.notEqual(await state(card),'confirmed');
+ await db.exec("update bookings set payment_method='transfer',bank_account_snapshot='{}' where booking_no='TWO'");const wrongBank=await record(6);await reconcile(wrongBank);assert.notEqual(await state(wrongBank),'confirmed');
+ const unverified=await record(7,{verified:false});assert.equal(await state(unverified),'unverified');assert.equal((await reconcile(unverified)).confirmed,false);
+ const a=await record(8,{event_key:'same'}),b=await record(9,{event_key:'same'});assert.equal(await state(a),'ambiguous');assert.equal(await state(b),'ambiguous');
+ // 入帳先到、用戶稍後才回填，下一輪可重新配對。
+ const later=await record(10);await reconcile(later);assert.notEqual(await state(later),'confirmed');
+ await db.exec("insert into bookings(booking_no) values('LATER')");assert.equal((await reconcile(later)).confirmed,true);
+ await db.exec("insert into bookings(booking_no,transfer_account_last5,transfer_amount,total_price) values('OTHER','00001',1500,1500)");
+ for(const [n,changes] of [[11,{sender_last5:'00001',amount:1400}],[12,{sender_last5:'00001',amount:1500,receiver_account:'24411234594632'}],[13,{sender_last5:'00001',amount:1500,bank_received_at:'2020-01-01T00:00:00Z'}]])assert.equal((await reconcile(await record(n,changes))).confirmed,false);
+ await db.exec("update bookings set expires_at=now()-interval '1 minute' where booking_no='OTHER'");assert.equal((await reconcile(await record(14,{sender_last5:'00001',amount:1500}))).confirmed,false);
+ const claim=(await db.query("select bank_mail_claim(true,'mail') r")).rows[0].r;assert.ok(claim.token);assert.equal((await db.query("select bank_mail_claim(true,'mail') r")).rows[0].r,null);
+ assert.equal((await db.query("select count(*)::int n from bookings where payment_status='paid'")).rows[0].n,2);
+ }finally{await db.close()}
+});

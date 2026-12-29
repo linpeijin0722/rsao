@@ -1,0 +1,21 @@
+{
+  "app/api/cron/bank-mail/route.ts": "d1a7da6957223c59d81163958f7975f8afb9a4431382db63c4c8d577dbfc7e04",
+  "app/api/staff/bank-mail/route.ts": "2c81f2feccd9394691fd4322b845831fe818e09dcfb1983098176127f35281e8",
+  "app/api/staff/bookings/route.ts": "b76c15430f2f086d9fbe00e82e65bba713adb1c6410795c2c70058a5935bf6e4",
+  "app/staff/page.tsx": "a8c3336511a958a15c4cddf5dbb4c83129e27d68a108983751a5e9f922614632",
+  "app/staff/BankMailReconciliation.tsx": "790867e60893bc7052ee27eb80843ca04253cec568e21f936a442988610cdca8",
+  "app/staff/BankMailReconciliation.module.css": "4d73e19b0347de1cf2b880b1ece50164a93dc6031e191c07858035e89dfcf56e",
+  "lib/postal-bank-mail.ts": "11aad957cb23f69ad1b80b649bfc0f1a5ae98df96acfe138a2456849f3877a1e",
+  "lib/bank-mail-sync.ts": "3719d0f165ee26e3098e24a50832464a874f69233753ad6df2b1d37a565470e1",
+  "package.json": "0b51d8a933d1fd04bce1a2061b79a8c9e067c537ba65991875fd502eb8442879",
+  "package-lock.json": "fc2d7cf5d57aa688a84ed8b509b38e86e1698b28eb042009ad2882100c79d174",
+  "next.config.ts": "877ca04e09de784727a4f071c57016502d59e0467c0affbfb8bbd7d3185ee940",
+  "supabase/073_yahoo_bank_reconciliation.sql": "672e5d231980448b5ddde7a34959ca005b2c045ca6566fe91569cf8399a5640e",
+  "supabase/074_yahoo_bank_mail_scheduler.sql": "8700795ab7d33d3f165ab6879d494aa955f52fc5b74a934ca7d380aff774b745",
+  "tests/bank-mail.test.cjs": "7fd770fba6c053d77086127b741689939c14b5a16a8917f395ca0f444f6964b8",
+  "tests/bank-mail-sql.test.cjs": "3c06cd7c4a620ded02828b095f1d65ef777524028fdff19dbca29ab5e9a76417",
+  "tests/bank-mail-worker.test.cjs": "4ff682691e6a835caa4b6f114cc3b4d79c5bcdc39e4ce00af46d632f4d6a4fda",
+  "tests/bank-mail-routes.test.cjs": "6876cc475ebab843667fe6acd22f6e18d55028477ce99bfea938907b968f28ff",
+  "tests/helpers/invoice-loader.cjs": "4ace011c66bdaaabeadb3c8ef9534134d927688068dc0f10950b38c1b7802122",
+  "Yahoo自動收信對帳-設定教學.md": "fd239c438d69bd71d17f2201f94a3fbec7e581f3935f87ff5d31db1df6db702f"
+}

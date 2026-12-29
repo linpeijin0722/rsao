@@ -1,5 +1,6 @@
 "use client";
 import UnpaidReminderStatus from "./UnpaidReminderStatus";
+import BankMailReconciliation from "./BankMailReconciliation";
 import CustomerEdit from "./CustomerEdit";
 import PaymentResendDialog from "./PaymentResendDialog";
 import "./staff-settings-update.css";
@@ -1055,6 +1056,7 @@ export default function Staff() {
         <div className="staffRevenueCard textRevenueCard"><div><span>文字預約已付款總計</span><small>{textDateFrom||textDateTo?`付款日期：${textDateFrom||"最早"} ～ ${textDateTo||"今天"}`:"全部付款日期"}・共 {textRevenueCount} 筆</small></div><strong>NT$ {textRevenue.toLocaleString("zh-TW")}</strong></div>
       </section>
       <UnpaidReminderStatus />
+      <BankMailReconciliation />
       {quickReplyTarget&&<QuickConsultationReply bookingNo={quickReplyTarget.bookingNo} documentId={quickReplyTarget.documentId} onClose={()=>setQuickReplyTarget(null)}/>} 
       {manualOpen && (
         <div className="modalBackdrop" onClick={()=>setManualOpen(false)}>

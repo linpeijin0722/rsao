@@ -1,0 +1,9 @@
+{
+  "tests_passed": 35,
+  "scope": "Yahoo通知解析、SQL核帳與防重複、唯讀收信、路由權限、既有付款回報及後台分批載入",
+  "production_mailbox_connected": false,
+  "production_bookings_modified": false,
+  "real_email_included": false,
+  "secrets_included": false,
+  "build": "獨立安裝既有package-lock版本，正式建置通過"
+}
