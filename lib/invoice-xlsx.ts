@@ -1,4 +1,5 @@
 import {inflateRawSync,deflateRawSync} from 'node:zlib';
+import {validInvoiceCarrier} from './invoice-format';
 import {invoiceTemplateBase64} from './invoice-template';
 // Only the bundled, trusted template is read here; this is not an uploaded ZIP parser.
 export function templateEntries(){
@@ -24,6 +25,7 @@ function zipEntries(entries:Map<string,Buffer>){
 const xml=(value:string)=>value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;');
 export function invoiceXlsx(rows:(string|number)[][]){
  if(!rows.length||rows.length>10000||rows.some(r=>r.length!==19))throw Error('匯出資料筆數或欄位錯誤');
+ for(const row of rows){if(row[2]!=='會員載具'||!validInvoiceCarrier(row[3])||row[3]!==row[4])throw Error('會員載具格式不符合光貿規則，請補上有效信箱或台灣手機');if(String(row[8]||'').length>100)throw Error('買方地址不可超過100字')}
  const entries=templateEntries(),key='xl/worksheets/sheet1.xml',source=entries.get(key)!.toString(),header=source.match(/<row\b[^>]*r="1"[^>]*>[\s\S]*?<\/row>/)?.[0];if(!header)throw Error('發票範本缺少欄位名稱');
  const data=rows.map((row,index)=>{const n=index+2;return `<row r="${n}" spans="1:19">`+row.map((value,col)=>{const cell=String.fromCharCode(65+col)+n;
   if([13,15,16].includes(col)){if(typeof value!=='number'||!Number.isFinite(value))throw Error('發票金額格式錯誤');return `<c r="${cell}"><v>${value}</v></c>`}
