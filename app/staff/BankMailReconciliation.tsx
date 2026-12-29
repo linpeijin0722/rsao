@@ -10,9 +10,9 @@ export default function BankMailReconciliation(){
  async function toggle(){setOpen(!open);if(!open&&!data){setBusy(true);try{await refresh()}catch(e){setMessage(e instanceof Error?e.message:'載入失敗')}finally{setBusy(false)}}}
  const update=(key:string,value:any)=>setData({...data,settings:{...data.settings,[key]:value}});
  return <section className={styles.panel}>
-  <button type="button" className={styles.heading} onClick={toggle} aria-expanded={open}><span>Yahoo 入帳自動對帳</span><small>{open?'收合設定 −':'展開設定與對帳紀錄 ＋'}</small></button>
+  <button type="button" className={styles.heading} onClick={toggle} aria-expanded={open}><span>郵局自動對帳</span><small>{open?'收合設定 −':'展開設定與對帳紀錄 ＋'}</small></button>
   {open&&<div className={styles.body}>
-   <p className={styles.intro}>郵局入帳通知與用戶回填資料交叉核對。先以「只比對」確認結果，再啟用自動核帳。</p>
+   <p className={styles.intro}>比對回報前 60 分鐘至回報後 5 分鐘的郵局入帳紀錄。先以「只比對」確認結果，再啟用自動核帳。</p>
    {data&&<><div className={styles.status}>{[['Yahoo信箱',data.environment.user],['應用程式密碼',data.environment.password],['郵局收款帳號',data.environment.account],['背景排程',data.health?.scheduled&&data.health?.secretMatches]].map(([label,ok])=><span key={String(label)}>{ok?'✓':'○'} {label}：{ok?'已設定':'待設定'}</span>)}</div>
    <div className={styles.settings}>
     <label>背景收信<select value={String(data.settings.enabled)} onChange={e=>update('enabled',e.target.value==='true')}><option value="false">暫停</option><option value="true">啟用</option></select></label>

@@ -1,8 +1,9 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs');const {PGlite}=require(process.env.PGLITE_MODULE);
+async function seedSchema(db){await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
+ create table bookings(id uuid primary key default gen_random_uuid(),booking_no text,created_at timestamptz default now()-interval '1 hour',expires_at timestamptz default now()+interval '1 day',payment_status text default 'pending',payment_method text default 'transfer',status text default 'pending_payment',transfer_status text default 'reported',transfer_account_last5 text default '08499',transfer_amount numeric default 1200,total_price numeric default 1200,bank_account_snapshot jsonb default '{"bank_code":"700","account_number":"24411234594631"}',transfer_time timestamptz default now(),transfer_reported_at timestamptz default now(),paid_at timestamptz,updated_at timestamptz,collection_source text,payment_provider text,payment_provider_type text,payment_notification_status text,payment_notification_error text,payment_notification_next_retry_at timestamptz,payment_notified_at timestamptz);`);}
 test('Yahoo對帳真實SQL：預設只比對、唯一核帳、重播、防重複及例外保護',async()=>{
  const db=new PGlite();try{
- await db.exec(`create role anon;create role authenticated;create role service_role bypassrls;
- create table bookings(id uuid primary key default gen_random_uuid(),booking_no text,created_at timestamptz default now()-interval '1 hour',expires_at timestamptz default now()+interval '1 day',payment_status text default 'pending',payment_method text default 'transfer',status text default 'pending_payment',transfer_status text default 'reported',transfer_account_last5 text default '08499',transfer_amount numeric default 1200,total_price numeric default 1200,bank_account_snapshot jsonb default '{"bank_code":"700","account_number":"24411234594631"}',transfer_time timestamptz default now(),transfer_reported_at timestamptz default now(),paid_at timestamptz,updated_at timestamptz,collection_source text,payment_provider text,payment_provider_type text,payment_notification_status text,payment_notification_error text,payment_notification_next_retry_at timestamptz,payment_notified_at timestamptz);`);
+ await seedSchema(db);
  await db.exec(fs.readFileSync('supabase/073_yahoo_bank_reconciliation.sql','utf8'));
  const access=(await db.query("select has_table_privilege('anon','bank_mail_receipts','select') a,has_function_privilege('authenticated','bank_mail_reconcile(uuid)','execute') f")).rows[0];assert.equal(access.a,false);assert.equal(access.f,false);
  const now=(await db.query('select now() n')).rows[0].n;
@@ -28,5 +29,29 @@ test('Yahoo對帳真實SQL：預設只比對、唯一核帳、重播、防重複
  await db.exec("update bookings set expires_at=now()-interval '1 minute' where booking_no='OTHER'");assert.equal((await reconcile(await record(14,{sender_last5:'00001',amount:1500}))).confirmed,false);
  const claim=(await db.query("select bank_mail_claim(true,'mail') r")).rows[0].r;assert.ok(claim.token);assert.equal((await db.query("select bank_mail_claim(true,'mail') r")).rows[0].r,null);
  assert.equal((await db.query("select count(*)::int n from bookings where payment_status='paid'")).rows[0].n,2);
+ }finally{await db.close()}
+});
+
+test('075更新：前60分鐘／後5分鐘含邊界、超界不核帳、跨午夜核對銀行日期、既有設定保持',async()=>{
+ const db=new PGlite();try{
+ await seedSchema(db);await db.exec(fs.readFileSync('supabase/073_yahoo_bank_reconciliation.sql','utf8'));
+ await db.exec("update bank_mail_settings set enabled=true,mode='auto',poll_minutes=30,revision=7");
+ await db.exec(fs.readFileSync('supabase/075_postal_bank_match_time_window.sql','utf8'));
+ await db.exec(fs.readFileSync('supabase/075_postal_bank_match_time_window.sql','utf8'));
+ const cfg=(await db.query('select * from bank_mail_settings')).rows[0];assert.equal(cfg.enabled,true);assert.equal(cfg.mode,'auto');assert.equal(cfg.poll_minutes,30);assert.equal(cfg.revision,7);
+ const now=new Date((await db.query('select now() n')).rows[0].n),report=new Date(now.toISOString().slice(0,10)+'T04:00:00Z');
+ const cases=[[-60*60000,true],[-60*60000-1,false],[5*60000,true],[5*60000+1,false],[-5*60000,true],[-30*60000,true]];
+ for(let i=0;i<cases.length;i++){
+  const [delta,expected]=cases[i],bank=new Date(report.getTime()+delta),digits=String(10000+i);
+  await db.query("insert into bookings(booking_no,created_at,transfer_reported_at,transfer_time,transfer_account_last5) values($1,$2,$3,$4,$5)",['BOUND'+i,new Date(report.getTime()-7200000).toISOString(),report.toISOString(),bank.toISOString(),digits]);
+  const payload={source_key:'bound'+i,notice_no:'bound'+i,message_id:'<bound'+i+'@test.post.gov.tw>',verified:true,parse_ok:true,receiver_account:'24411234594631',sender_last5:digits,amount:1200,bank_received_at:bank.toISOString(),event_key:'bound'+i};
+  const id=(await db.query('select bank_mail_record($1) id',[payload])).rows[0].id;
+  assert.equal((await db.query('select bank_mail_reconcile($1) r',[id])).rows[0].r.confirmed,expected,'offset '+delta);
+ }
+ // 跨午夜：回報在00:10，銀行入帳23:40；用戶填寫的匯款日期須仍對應前一天。
+ const midnight=new Date(now.toISOString().slice(0,10)+'T00:10:00+08:00'),bank=new Date(midnight.getTime()-30*60000);
+ await db.query("insert into bookings(booking_no,created_at,transfer_reported_at,transfer_time,transfer_account_last5) values('MIDNIGHT',$1,$2,$3,'20000')",[new Date(midnight.getTime()-7200000).toISOString(),midnight.toISOString(),bank.toISOString()]);
+ const id=(await db.query('select bank_mail_record($1) id',[{source_key:'midnight',notice_no:'midnight',message_id:'<midnight@test.post.gov.tw>',verified:true,parse_ok:true,receiver_account:'24411234594631',sender_last5:'20000',amount:1200,bank_received_at:bank.toISOString(),event_key:'midnight'}])).rows[0].id;
+ assert.equal((await db.query('select bank_mail_reconcile($1) r',[id])).rows[0].r.confirmed,true);
  }finally{await db.close()}
 });

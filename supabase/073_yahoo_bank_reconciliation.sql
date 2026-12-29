@@ -94,6 +94,7 @@ begin
  and regexp_replace(coalesce(x.bank_account_snapshot->>'account_number',''),'[^0-9]','','g')=r.receiver_account
  and (x.transfer_time at time zone 'Asia/Taipei')::date=(r.bank_received_at at time zone 'Asia/Taipei')::date
  and r.bank_received_at>=x.created_at-interval '2 minutes'
+ and r.bank_received_at>=x.transfer_reported_at-interval '60 minutes'
  and r.bank_received_at<=x.transfer_reported_at+interval '5 minutes'
  and x.status in ('pending_payment','confirmed') and (x.expires_at is null or x.expires_at>now());
  if coalesce(cardinality(ids),0)=0 then
@@ -109,7 +110,8 @@ begin
    or b.bank_account_snapshot->>'bank_code' is distinct from '700'
    or regexp_replace(coalesce(b.bank_account_snapshot->>'account_number',''),'[^0-9]','','g')<>r.receiver_account
    or (b.transfer_time at time zone 'Asia/Taipei')::date is distinct from (r.bank_received_at at time zone 'Asia/Taipei')::date
-   or r.bank_received_at<b.created_at-interval '2 minutes' or b.transfer_reported_at is null or r.bank_received_at>b.transfer_reported_at+interval '5 minutes'
+   or r.bank_received_at<b.created_at-interval '2 minutes' or b.transfer_reported_at is null
+   or r.bank_received_at<b.transfer_reported_at-interval '60 minutes' or r.bank_received_at>b.transfer_reported_at+interval '5 minutes'
   then return jsonb_build_object('confirmed',false);end if;
   update bank_mail_receipts set state='matched',reason='符合唯一訂單；等待啟用自動核帳或人工核帳',booking_id=b.id,candidate_booking_nos=numbers where id=r.id;
   if cfg.enabled and cfg.mode='auto' then
